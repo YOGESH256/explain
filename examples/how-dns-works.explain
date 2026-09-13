@@ -1,0 +1,23 @@
+title: How DNS Works
+  sub: Turning a name into an address
+  say: DNS turns a name like example.com into an IP address. Here is how.
+
+flow: Browser -> Resolver -> Root Server -> TLD Server -> Authoritative Server
+  title: One lookup, five hops
+  say: The browser asks a resolver. The resolver walks the hierarchy: root, then the top level domain, then the authoritative server.
+
+zoom: Resolver
+  note: The resolver caches every answer, so most lookups never leave your ISP.
+  say: The resolver caches answers, so repeat lookups are fast.
+
+compare: Recursive query | Iterative query
+  - Resolver does all the work | Client follows each referral itself
+  - One question, one answer | Several round trips
+  - What browsers use | What resolvers use internally
+  say: Browsers send recursive queries. Resolvers use iterative queries between themselves and the hierarchy.
+
+list: Remember
+  - A record maps name to IPv4, AAAA maps to IPv6
+  - TTL says how long an answer may be cached
+  - Caching is why DNS is fast
+  say: A records map to IPv4, AAAA to IPv6, and the TTL decides how long an answer stays cached.

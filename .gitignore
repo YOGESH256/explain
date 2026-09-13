@@ -1,0 +1,9 @@
+node_modules/
+tts/.venv/
+.env
+.explain-last-attempt.json
+.claude/
+out/
+out-*/
+*.building/
+.DS_Store

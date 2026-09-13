@@ -1,0 +1,43 @@
+# REST vs GraphQL — a 60 second explainer
+# One block per scene. Indented lines are properties (key: value) or items (- item).
+
+title: REST vs GraphQL
+  sub: Two ways for a client to talk to a server
+  say: REST and GraphQL are two ways for a client to ask a server for data. Let's compare them.
+
+flow: Browser -> API Server -> Database
+  title: Every request follows the same path
+  say: In both cases the browser sends a request to an API server, which reads from a database and sends a response back.
+
+zoom: API Server
+  note: This is where REST and GraphQL differ: how the client describes what it wants.
+  say: The difference lives in the API server, in how the client describes what it wants.
+
+compare: REST | GraphQL
+  - Many endpoints, one per resource | One endpoint for everything
+  - Server decides the shape of the response | Client asks for exactly the fields it needs
+  - Over-fetching and under-fetching are common | Fetch nested data in a single round trip
+  - Caches easily with plain HTTP | Needs client-side caching libraries
+  say: REST exposes many endpoints and the server decides the response shape. GraphQL exposes one endpoint and the client picks exactly the fields it needs, but caching takes more work.
+
+callout: Neither is better. REST fits simple, cacheable resources. GraphQL fits apps that stitch many resources into one screen.
+  title: Rule of thumb
+  say: Neither is better. REST fits simple cacheable resources. GraphQL fits apps that combine many resources on one screen.
+
+timeline: How we got here
+  - 2000 | REST described in Fielding's thesis
+  - 2012 | Facebook builds GraphQL internally
+  - 2015 | GraphQL open-sourced
+  - 2018 | GraphQL Foundation formed
+  say: REST was described in 2000. Facebook built GraphQL internally in 2012, open-sourced it in 2015, and handed it to a foundation in 2018.
+
+equation: cost = round_trips × latency + bytes / bandwidth
+  caption: GraphQL cuts round trips; REST cuts bytes per request when caching works.
+  say: Page load cost is round trips times latency plus bytes over bandwidth. GraphQL attacks the first term, cached REST the second.
+
+list: What to remember
+  - REST: many endpoints, server-shaped responses, great HTTP caching
+  - GraphQL: one endpoint, client-shaped responses, one round trip
+  - Pick by how many resources one screen needs
+  - Both run over the same browser, server, database path
+  say: To remember: REST has many endpoints and caches well. GraphQL has one endpoint and one round trip. Pick based on how many resources one screen needs.

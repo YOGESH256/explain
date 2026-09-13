@@ -1,0 +1,11 @@
+# Explorable fixture for the web player: sliders rewrite {tokens}, the page re-solves the layout.
+#param hops = 3 [2..5] step 1
+#param ttl = 300 [60..3600] step 60
+title: A lookup in {hops} hops
+  sub: cached for {ttl} seconds
+  say: A lookup takes {hops} hops and the answer is cached for {ttl} seconds.
+
+list: Remember
+  - Every hop adds latency
+  - A TTL of {ttl} seconds keeps the answer around
+  say: Every hop adds latency. The TTL keeps the answer around.

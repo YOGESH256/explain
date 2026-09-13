@@ -1,0 +1,32 @@
+# Español. Voz por defecto para lang: es → kokoro:ef_dora (ver docs/TTS.md).
+lang: es
+
+title: Cómo funciona HTTPS
+  sub: Lo que hace realmente el candado
+  say: Cada vez que ves un candado en la barra de direcciones, se cumplen tres promesas. Así funciona.
+
+flow: Tú -> Wi-Fi del café -> Internet -> Banco
+  title: Tus datos viajan entre desconocidos
+  say: Tu petición al banco pasa por el Wi-Fi del café, tu proveedor y una docena de routers que nunca verás.
+
+zoom: Wi-Fi del café
+  note: Con HTTP cualquiera en esta red puede leer tu tráfico. Con HTTPS solo ve bytes revueltos.
+  say: Con HTTP, cualquiera en ese Wi-Fi puede leer tu contraseña. Con HTTPS, solo ve bytes revueltos.
+
+steps: El saludo, en cuatro pasos
+  - Hola | El navegador envía los cifrados que soporta y un número aleatorio
+  - Certificado | El banco envía su certificado, firmado por una autoridad de confianza
+  - Intercambio de claves | Ambos lados calculan la misma clave secreta sin enviarla nunca
+  - Cifrado | Desde aquí, cada byte viaja cifrado con esa clave compartida
+  say: El saludo tiene cuatro pasos. Hola, certificado, intercambio de claves, y después todo va cifrado.
+
+compare: Clave pública | Clave privada
+  - Se comparte con todos | Nunca sale del servidor
+  - Cierra la caja | Abre la caja
+  say: La clave pública cierra, la privada abre. Cualquiera puede cerrar un mensaje para el banco, pero solo el banco puede abrirlo.
+
+list: Para recordar
+  - El candado significa cifrado, no honesto. Las estafas también usan HTTPS.
+  - Cada conexión genera una clave nueva.
+  - Comprueba el dominio, no el candado.
+  say: El candado significa cifrado, no honesto. Cada conexión tiene una clave nueva. Y comprueba siempre el dominio, no el candado.

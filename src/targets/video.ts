@@ -1,0 +1,197 @@
+import { spawn, execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { deflate } from 'node:zlib'
+import { Canvas } from 'skia-canvas'
+import type { ResolvedScene } from '../core/types.js'
+import { W, H } from '../core/types.js'
+import { drawScene, sceneAlpha, cameraAt, progress, FADE } from '../core/draw.js'
+import { checkFrame } from '../core/verify.js'
+const run = promisify(execFile)
+const compress = promisify(deflate)
+const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let bit = 0; bit < 8; bit++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0)
+  return n >>> 0
+})
+
+function pngChunk(type: string, data: Buffer) {
+  const chunk = Buffer.allocUnsafe(data.length + 12)
+  chunk.writeUInt32BE(data.length, 0)
+  chunk.write(type, 4, 4, 'ascii')
+  data.copy(chunk, 8)
+  let crc = 0xffffffff
+  for (let i = 4; i < chunk.length - 4; i++) crc = (crc >>> 8) ^ crcTable[(crc ^ chunk[i]) & 255]
+  chunk.writeUInt32BE((crc ^ 0xffffffff) >>> 0, chunk.length - 4)
+  return chunk
+}
+
+/** Lossless RGBA PNG with filter 0 and fast deflate; Skia's archival PNG compression dominates video time. */
+async function fastPng(raw: Buffer, width: number, height: number) {
+  const stride = width * 4, rows = Buffer.allocUnsafe(raw.length + height)
+  for (let y = 0; y < height; y++) {
+    rows[y * (stride + 1)] = 0
+    raw.copy(rows, y * (stride + 1) + 1, y * stride, (y + 1) * stride)
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4)
+  header[8] = 8; header[9] = 6 // 8-bit RGBA, non-interlaced
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', header),
+    pngChunk('IDAT', await compress(rows, { level: 1 })), pngChunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+export interface Report {
+  frames: number; seconds: number; violations: { scene: number; t: number; msgs: string[] }[]
+  width: number; height: number; elapsedSeconds: number; rasterizedFrames: number
+}
+export interface VideoOptions {
+  preview?: boolean
+  /** Bounded concurrent jobs in Skia's native raster worker pool. */
+  concurrency?: number
+}
+
+function videoSize(scene: ResolvedScene, preview: boolean) {
+  const size = scene.size ?? { w: W, h: H }
+  const scale = preview ? Math.min(1, 720 / Math.min(size.w, size.h)) : 1
+  return { w: preview ? Math.round(size.w * scale / 2) * 2 : size.w, h: preview ? Math.round(size.h * scale / 2) * 2 : size.h }
+}
+
+/** A worker owns its canvases until the returned buffer resolves. CPU rasterization is reproducible. */
+export function createVideoFrameRenderer(preview = false, format: 'raw' | 'png' = 'raw') {
+  const world = new Canvas(W, H)
+  world.gpu = false
+  const ctx = world.getContext('2d')
+  const output = preview ? new Canvas(1280, 720) : world
+  output.gpu = false
+  return async (scene: ResolvedScene, t: number): Promise<Buffer> => {
+    const size = scene.size ?? { w: W, h: H }, smallSize = videoSize(scene, preview)
+    if (world.width !== size.w) world.width = size.w
+    if (world.height !== size.h) world.height = size.h
+    if (output.width !== smallSize.w) output.width = smallSize.w
+    if (output.height !== smallSize.h) output.height = smallSize.h
+    // Discard Skia's display list; an opaque fill alone retains all previous drawing commands.
+    ctx.reset()
+    drawScene(ctx, scene, t, sceneAlpha(t, scene.dur))
+    if (preview) {
+      const small = output.getContext('2d')
+      small.reset()
+      // Replay the vector display list at output size, retaining the 1920x1080 layout world.
+      small.drawCanvas(world, 0, 0, smallSize.w, smallSize.h)
+    }
+    const raw = await output.toBuffer('raw')
+    return format === 'raw' ? raw : fastPng(raw, output.width, output.height)
+  }
+}
+
+/** Every time-dependent input consumed by drawScene; used only within one immutable scene. */
+function frameKey(scene: ResolvedScene, t: number) {
+  const focused = scene.elems.find(e => e.focus && t >= e.focus[0] && t < e.focus[1])?.item ?? -1
+  return JSON.stringify([sceneAlpha(t, scene.dur), cameraAt(scene, t), focused, scene.elems.map(e => progress(e, t))])
+}
+
+export async function renderVideo(
+  scenes: ResolvedScene[], out: string, fps = 30, log = (s: string) => {}, opts: VideoOptions = {},
+): Promise<Report> {
+  if (!Number.isFinite(fps) || fps <= 0) throw new Error('fps must be finite and positive')
+  if (!scenes.length || scenes.some(s => !Number.isFinite(s.dur) || s.dur <= 0 || Math.round(s.dur * fps) < 1))
+    throw new Error('video needs scenes with at least one frame and finite positive durations')
+  const concurrency = opts.concurrency ?? 4
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8)
+    throw new Error('video concurrency must be an integer from 1 to 8')
+  const preview = opts.preview ?? false
+  const size = scenes[0].size ?? { w: W, h: H }
+  if (![size.w, size.h].every(n => Number.isInteger(n) && n > 0 && n % 2 === 0)
+    || scenes.some(s => (s.size?.w ?? W) !== size.w || (s.size?.h ?? H) !== size.h))
+    throw new Error('video scenes must share one positive even frame size')
+  const { w: width, h: height } = videoSize(scenes[0], preview)
+  const workers = Array.from({ length: concurrency }, () => createVideoFrameRenderer(preview, 'png'))
+  // Lossless PNG transport avoids copying ~8 MB through the pipe for every 1080p frame.
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-vcodec', 'png', '-r', String(fps), '-i', '-',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '18', '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'] })
+  let stderr = ''
+  ff.stderr.on('data', (d: Buffer) => {
+    stderr = (stderr + d.toString().split('\n').filter(l => !/Truncating packet/.test(l)).join('\n')).slice(-8000)
+  })
+  // Install handlers before the first raster job: spawn failure and EPIPE must reject, not crash.
+  const done = new Promise<void>((resolve, reject) => {
+    ff.on('close', code => code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${stderr.trim()}`)))
+    ff.on('error', reject)
+  })
+  void done.catch(() => {})
+  ff.stdin.on('error', () => {})
+  const write = (buf: Buffer) => Promise.race([
+    new Promise<void>((resolve, reject) => ff.stdin.write(buf, e => e ? reject(e) : resolve())),
+    done.then(() => { throw new Error('ffmpeg closed before all frames were written') }),
+  ])
+  const report: Report = { frames: 0, seconds: 0, violations: [], width, height, elapsedSeconds: 0, rasterizedFrames: 0 }
+  const total = scenes.reduce((sum, s) => sum + Math.round(s.dur * fps), 0)
+  const started = performance.now()
+  let lastLog = started
+  const update = (finished = false) => {
+    const now = performance.now()
+    if (!finished && now - lastLog < 1000) return
+    const elapsed = (now - started) / 1000, rate = report.frames / Math.max(elapsed, 0.001)
+    log(`frames ${report.frames}/${total} (${(100 * report.frames / total).toFixed(1)}%) | ${rate.toFixed(1)} frames/s | ETA ${((total - report.frames) / Math.max(rate, 0.001)).toFixed(1)}s${finished ? ' | done' : ''}`)
+    lastLog = now
+  }
+  let pending: Promise<Buffer[]> | undefined
+  try {
+    for (let si = 0; si < scenes.length; si++) {
+      const scene = scenes[si], n = Math.round(scene.dur * fps)
+      log(`scene ${si + 1}/${scenes.length} ${scene.kind} (${scene.dur.toFixed(1)}s), ${width}x${height}`)
+      let cachedKey = '', cached: Promise<Buffer> | undefined
+      const batch = (start: number) => {
+        const jobs: Promise<Buffer>[] = []
+        for (let j = 0; j < Math.min(concurrency, n - start); j++) {
+          const t = (start + j) / fps, key = frameKey(scene, t)
+          if (key !== cachedKey || !cached) {
+            cached = workers[j](scene, t)
+            cachedKey = key
+            report.rasterizedFrames++
+          }
+          jobs.push(cached)
+        }
+        const result = Promise.all(jobs)
+        void result.catch(() => {})
+        return result
+      }
+      pending = batch(0)
+      for (let start = 0; start < n; start += concurrency) {
+        const buffers = await pending!
+        // Rasterize the next bounded batch while ffmpeg consumes this one, always in frame order.
+        pending = start + concurrency < n ? batch(start + concurrency) : undefined
+        for (let j = 0; j < buffers.length; j++) {
+          const t = (start + j) / fps, msgs = checkFrame(scene, t)
+          if (msgs.length) report.violations.push({ scene: si + 1, t, msgs })
+          await write(buffers[j])
+          report.frames++
+          update()
+        }
+      }
+      report.seconds += scene.dur
+    }
+    ff.stdin.end()
+    await done
+    report.elapsedSeconds = (performance.now() - started) / 1000
+    update(true)
+    return report
+  } catch (error) {
+    ff.stdin.destroy()
+    ff.kill()
+    await Promise.allSettled([done, ...(pending ? [pending] : [])])
+    throw error
+  }
+}
+
+/** Mix per-scene narration clips at their scene offsets and mux into the silent video. */
+export async function muxAudio(scenes: ResolvedScene[], silent: string, out: string) {
+  const clips: { file: string; at: number }[] = []
+  let t = 0
+  for (const s of scenes) { if (s.audio) clips.push({ file: s.audio.file, at: t + FADE }); t += s.dur }
+  if (!clips.length) { await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', out]); return }
+  const inputs = clips.flatMap((c) => ['-i', c.file])
+  const delayed = clips.map((c, i) => `[${i + 1}:a]aresample=48000,adelay=${Math.round(c.at * 1000)}|${Math.round(c.at * 1000)}[a${i}]`).join(';')
+  const mix = clips.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${clips.length}:normalize=0,apad[aout]`
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, ...inputs, '-filter_complex', `${delayed};${mix}`,
+    '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', out])
+}

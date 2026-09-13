@@ -1,0 +1,161 @@
+import type { Scene, Document, DocMeta, Segment } from './types.js'
+import { DEFAULT_META, ASPECTS } from './types.js'
+
+const SCENE_KINDS = new Set(['title', 'compare', 'flow', 'zoom', 'callout', 'list', 'equation', 'timeline', 'steps', 'grid', 'code', 'table', 'quote', 'image', 'chart', 'number'])
+const HEADER_KEYS = new Set(['theme', 'aspect', 'lang', 'voice', 'font', 'param', 'background', 'icons'])
+
+export class DslError extends Error {
+  constructor(public line: number, msg: string) { super(`line ${line}: ${msg}`) }
+}
+
+function unq(s: string): string {
+  s = s.trim()
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) return s.slice(1, -1)
+  return s
+}
+const splitBar = (s: string) => s.split('|').map(unq)
+/** `- text :: spoken sentence` → [text, spoken]. */
+const splitSay = (s: string): [string, string | undefined] => { const i = s.indexOf('::'); return i < 0 ? [s, undefined] : [s.slice(0, i).trim(), unq(s.slice(i + 2))] }
+
+/** Parse a .explain file: optional header lines (theme, aspect, lang, voice, font), then one block per scene. */
+export function parseDocument(src: string): Document {
+  type Raw = { kind: string; head: string; props: Record<string, string>; items: string[]; line: number }
+  const meta: DocMeta = { ...DEFAULT_META }
+  let cur: Raw | null = null
+  const raws: Raw[] = []
+  src.split(/\r?\n/).forEach((rawLine, i) => {
+    const ln = i + 1
+    const verbatim = cur?.kind === 'code' && /^\s/.test(rawLine) // code items keep '#' and inner spacing
+    const line = verbatim ? rawLine : rawLine.replace(/\s+#.*$/, '')
+    if (!line.trim() || (!verbatim && line.trim().startsWith('#'))) return
+    const indented = /^\s/.test(line)
+    if (!indented) {
+      const t = line.trim()
+      const m = t.match(/^([a-z]+):\s*(.*)$/)
+      if (!m) throw new DslError(ln, `expected "<kind>: ..." got "${t}"`)
+      if (HEADER_KEYS.has(m[1])) {
+        if (raws.length) throw new DslError(ln, `header "${m[1]}" must come before the first block`)
+        setMeta(meta, m[1], unq(m[2]), ln); return
+      }
+      if (!SCENE_KINDS.has(m[1])) throw new DslError(ln, `unknown block "${m[1]}" (known: ${[...SCENE_KINDS].join(', ')})`)
+      cur = { kind: m[1], head: m[2], props: {}, items: [], line: ln }
+      raws.push(cur)
+    } else {
+      if (!cur) throw new DslError(ln, 'indented line before any block')
+      const t = verbatim ? line.replace(/^\s{2}/, '') : line.trim()
+      if (t === '-') cur.items.push('')
+      else if (t.startsWith('- ')) cur.items.push(t.slice(2))
+      else {
+        const m = t.trim().match(/^([a-z]+):\s*(.*)$/)
+        if (!m) throw new DslError(ln, `expected "key: value" or "- item"`)
+        cur.props[m[1]] = m[2]
+      }
+    }
+  })
+
+  const scenes: Scene[] = []
+  for (const r of raws) {
+    // Per-item narration: strip `:: ...` from items (not in code blocks) and collect segments in item order.
+    const itemSay: (string | undefined)[] = []
+    if (r.kind !== 'code') r.items = r.items.map((it, i) => { const [t, sy] = splitSay(it); itemSay[i] = sy; return t })
+    const intro = r.props.say ? unq(r.props.say) : undefined
+    const segments: Segment[] = []
+    if (intro) segments.push({ text: intro })
+    itemSay.forEach((sy, i) => { if (sy) segments.push({ text: sy, item: i }) })
+    const say = segments.length ? segments.map((x) => x.text).join(' ') : undefined
+    const base = { line: r.line, say, segments: segments.length > 1 || segments.some((x) => x.item !== undefined) ? segments : undefined, dur: r.props.dur ? parseFloat(r.props.dur) : undefined }
+    const opt = (k: string) => (r.props[k] !== undefined ? unq(r.props[k]) : undefined)
+    switch (r.kind) {
+      case 'title': scenes.push({ kind: 'title', text: unq(r.head), sub: opt('sub'), ...base }); break
+      case 'compare': {
+        const [left, right] = splitBar(r.head)
+        if (!left || !right) throw new DslError(r.line, 'compare needs "A | B"')
+        const rows = r.items.map((it) => { const [a, b] = splitBar(it); return [a ?? '', b ?? ''] as [string, string] })
+        scenes.push({ kind: 'compare', left, right, rows, ...base }); break
+      }
+      case 'flow': {
+        const nodes = r.head.split('->').map(unq).filter(Boolean)
+        if (nodes.length < 2) throw new DslError(r.line, 'flow needs "a -> b"')
+        // items name nodes: "- Node :: what to say while it is highlighted"
+        const nodeSay: (string | undefined)[] = nodes.map(() => undefined)
+        const segs: Segment[] = intro ? [{ text: intro }] : []
+        r.items.forEach((it, i) => {
+          const k = nodes.findIndex((n) => n.toLowerCase() === it.trim().toLowerCase())
+          if (k < 0) throw new DslError(r.line, `flow item "${it}" is not one of the nodes (${nodes.join(', ')})`)
+          if (itemSay[i]) { nodeSay[k] = itemSay[i]; segs.push({ text: itemSay[i]!, item: k }) }
+        })
+        const fsay = segs.length ? segs.map((x) => x.text).join(' ') : undefined
+        scenes.push({ kind: 'flow', nodes, title: opt('title'), nodeSay: nodeSay.some(Boolean) ? nodeSay : undefined, ...base, say: fsay, segments: segs.length > 1 || segs.some((x) => x.item !== undefined) ? segs : undefined }); break
+      }
+      case 'zoom': scenes.push({ kind: 'zoom', target: unq(r.head), note: opt('note'), ...base }); break
+      case 'callout': scenes.push({ kind: 'callout', text: unq(r.head), title: opt('title'), ...base }); break
+      case 'list': scenes.push({ kind: 'list', title: unq(r.head), items: r.items.map(unq), ...base }); break
+      case 'equation': scenes.push({ kind: 'equation', expr: unq(r.head), caption: opt('caption'), ...base }); break
+      case 'timeline': {
+        const events = r.items.map((it) => { const [when, label] = splitBar(it); return { when: when ?? '', label: label ?? '' } })
+        if (events.length < 2) throw new DslError(r.line, 'timeline needs at least 2 "- when | label" items')
+        scenes.push({ kind: 'timeline', title: r.head ? unq(r.head) : undefined, events, ...base }); break
+      }
+      case 'steps': {
+        if (!r.items.length) throw new DslError(r.line, 'steps needs "- title | body" items')
+        scenes.push({ kind: 'steps', title: r.head ? unq(r.head) : undefined, items: r.items.map((it) => { const [title, body] = splitBar(it); return { title, body: body || undefined } }), ...base }); break
+      }
+      case 'grid': {
+        if (r.items.length < 2 || r.items.length > 6) throw new DslError(r.line, 'grid needs 2 to 6 "- title | body" items')
+        scenes.push({ kind: 'grid', title: r.head ? unq(r.head) : undefined, cards: r.items.map((it) => { const [title, body] = splitBar(it); return { title, body: body || undefined } }), ...base }); break
+      }
+      case 'code': {
+        if (!r.items.length) throw new DslError(r.line, 'code needs "- line" items')
+        const highlight: number[] = []
+        for (const part of (r.props.highlight ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+          const m = part.match(/^(\d+)(?:-(\d+))?$/)
+          if (!m) throw new DslError(r.line, `bad highlight "${part}", use "2" or "2-4"`)
+          for (let k = +m[1]; k <= +(m[2] ?? m[1]); k++) highlight.push(k)
+        }
+        scenes.push({ kind: 'code', title: r.head ? unq(r.head) : undefined, lines: r.items, highlight, lang: opt('lang'), ...base }); break
+      }
+      case 'table': {
+        if (r.items.length < 2) throw new DslError(r.line, 'table needs a header item and at least one row')
+        const [header, ...rows] = r.items.map(splitBar)
+        for (const row of rows) if (row.length !== header.length) throw new DslError(r.line, `table row has ${row.length} cells, header has ${header.length}`)
+        scenes.push({ kind: 'table', title: r.head ? unq(r.head) : undefined, header, rows, ...base }); break
+      }
+      case 'quote': scenes.push({ kind: 'quote', text: unq(r.head), by: opt('by'), ...base }); break
+      case 'image': {
+        if (!r.head) throw new DslError(r.line, 'image needs a file path or URL')
+        scenes.push({ kind: 'image', src: unq(r.head), title: opt('title'), caption: opt('caption'), ...base }); break
+      }
+      case 'chart': {
+        const chart = (unq(r.head) || 'bar') as 'bar' | 'line' | 'pie'
+        if (!['bar', 'line', 'pie'].includes(chart)) throw new DslError(r.line, 'chart must be bar, line or pie')
+        if (r.items.length < 2 || r.items.length > 12) throw new DslError(r.line, 'chart needs 2 to 12 "- label | value" items')
+        const data = r.items.map((it) => { const [label, v] = splitBar(it); const value = parseFloat((v ?? '').replace(/[,%]/g, '')); if (!Number.isFinite(value)) throw new DslError(r.line, `chart value "${v}" is not a number`); return { label, value } })
+        if (chart === 'pie' && data.some((d) => d.value < 0)) throw new DslError(r.line, 'pie values must be positive')
+        const max = r.props.max ? parseFloat(r.props.max) : undefined
+        scenes.push({ kind: 'chart', chart, title: opt('title'), unit: opt('unit'), max, data, ...base }); break
+      }
+      case 'number': {
+        const m = unq(r.head).match(/^([^\d\-+.]*)\s*([-+]?[\d,]*\.?\d+)\s*(.*)$/)
+        if (!m) throw new DslError(r.line, 'number needs a value, e.g. "number: 8,760 hours" or "number: $1.2M"')
+        const value = parseFloat(m[2].replace(/,/g, '')), decimals = (m[2].split('.')[1] ?? '').length
+        scenes.push({ kind: 'number', value, decimals, prefix: m[1].trim(), suffix: m[3].trim(), from: r.props.from ? parseFloat(r.props.from) : undefined, label: opt('label'), ...base }); break
+      }
+    }
+  }
+  return { meta, scenes }
+}
+
+function setMeta(meta: DocMeta, k: string, v: string, ln: number) {
+  if (k === 'theme') { if (v !== 'dark' && v !== 'light') throw new DslError(ln, 'theme must be dark or light'); meta.theme = v }
+  else if (k === 'aspect') { if (!(v in ASPECTS)) throw new DslError(ln, `aspect must be one of ${Object.keys(ASPECTS).join(', ')}`); meta.aspect = v as DocMeta['aspect'] }
+  else if (k === 'background') { if (!['plain', 'soft', 'grid', 'dots'].includes(v)) throw new DslError(ln, 'background must be plain, soft, grid or dots'); meta.background = v as DocMeta['background'] }
+  else if (k === 'icons') { if (!['on', 'off', 'true', 'false'].includes(v)) throw new DslError(ln, 'icons must be on or off'); meta.icons = v === 'on' || v === 'true' }
+  else if (k === 'param') {
+    if (!/^[A-Za-z_]\w*\s*=\s*-?[\d.]+\s*\[\s*-?[\d.]+\s*\.\.\s*-?[\d.]+\s*\](\s*step\s+[\d.]+)?$/.test(v)) throw new DslError(ln, 'param must look like "name = 3 [2..5] step 1"')
+    ;(meta.params ??= []).push(v)
+  }
+  else (meta as any)[k] = v
+}
+
+/** Scenes only (header ignored). Kept for callers that predate headers. */
+export function parse(src: string): Scene[] { return parseDocument(src).scenes }

@@ -1,0 +1,108 @@
+REPOSITORY IMPROVEMENTS, RANKED BY IMPACT
+Review date: 2026-09-13
+
+The biggest gains are fixing integration gaps, speeding up repeated builds,
+and improving first-run setup.
+
+Verification: npm run check passed 57 of 57 tests in about 85 seconds.
+Targeted checks exposed bugs that the existing suite misses.
+
+1. MAKE OUTPUTS CONSISTENT
+   Impact: High. Effort: Small.
+
+   Confirmed that MP4 caching misses narration highlighting changes because
+   the frame cache key excludes focus state.
+   Location: src/targets/video.ts:87
+
+   Also confirmed that a portrait document produces a 1920x1080 PNG instead
+   of 1080x1920. PNG and PDF export hardcode landscape dimensions.
+   Location: src/targets/slides.ts:11
+
+   Include focus state in frame caching, honor each scene's dimensions in
+   slide exports, and add tests across output formats.
+
+2. FIX PACKAGING BEFORE DISTRIBUTION
+   Impact: High before release. Effort: Small.
+
+   npm pack --dry-run includes .env and generated videos, producing an
+   approximately 111 MB package. Add an explicit package-file allowlist
+   and exclude local configuration and generated outputs.
+   Location: package.json
+   Reference: https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#files
+
+3. CONSTRAIN WATCH-SERVER FILE ACCESS
+   Impact: High. Effort: Small.
+
+   The server's path handling permits encoded parent-directory paths to
+   escape the output directory. It binds localhost, which limits exposure.
+   Validate resolved paths, account for symlinks, and handle malformed URLs.
+   Location: src/cli/watch.ts:40
+
+4. CACHE NARRATION AND MAKE BUILDS RESUMABLE
+   Impact: High. Effort: Medium.
+
+   Narration synthesizes every spoken segment again, and the build
+   regenerates outputs directly in the destination.
+
+   Cache narration by content, voice and model settings; rebuild affected
+   stages; publish completed outputs atomically. This should substantially
+   improve editing speed and recovery from failed builds.
+   Locations: src/tts/index.ts:83, src/cli/build.ts:18
+
+5. HARDEN GENERATION AND EXTERNAL CALLS
+   Impact: High. Effort: Small to medium.
+
+   Reproduced valid JSON responses such as null and {"scenes":{}} crashing
+   generation before repair feedback. Validate structure before
+   normalization and reuse the CLI's compilation checks.
+
+   Add deadlines and bounded retries to LLM and TTS requests.
+   Locations: src/llm/generate.ts:94, src/llm/client.ts,
+   src/tts/sidecar.ts
+
+6. MAKE INSTALLATION PREDICTABLE
+   Impact: High. Effort: Medium.
+
+   There is no CLI bin entry, and main references a missing file. The README
+   promises no network and describes older capabilities, while default
+   narration uses Kokoro.
+
+   Add a packaged executable, an explain doctor command, and accurate
+   model, font and ffmpeg setup instructions.
+   Locations: package.json, README.md:17
+
+7. TEST FEATURE COMBINATIONS IN REPRODUCIBLE CI
+   Impact: High. Effort: Medium.
+
+   Green tests missed the focus-cache and portrait-export bugs. Add coverage
+   combining aspect ratios, narration cues, browser playback and exports.
+
+   Typecheck tests too: tsconfig currently includes only src. Separate fast
+   deterministic checks from explicitly provisioned browser and TTS
+   integration tests.
+   Locations: tests/, tsconfig.json:12
+
+8. BRING SHARED-IDENTITY MOTION INTO NORMAL AUTHORING
+   Impact: Medium to high. Effort: Large.
+
+   The motion engine remains a standalone prototype. Add stable DSL
+   identities and a shared transition timeline consumed by video and web,
+   with narration offsets and collision fallback defined once.
+
+   This offers a substantial visual improvement.
+   Location: docs/MOTION.md:157
+
+9. MEASURE GENERATED-VIDEO QUALITY
+   Impact: Medium to high. Effort: Medium.
+
+   The evaluation harness is still TODO. Run the proposed 20 topics across
+   3 languages and measure factual accuracy, explanation clarity, duration
+   error, pronunciation, repair rate, latency and cost.
+
+   Use those results to prioritize new blocks and models.
+   Location: docs/GENERATION.md:43
+
+SUGGESTED IMPLEMENTATION ORDER
+
+Take items 1 to 3 together, then 4 to 5. That fixes confirmed defects and
+makes the existing workflow faster and more dependable.

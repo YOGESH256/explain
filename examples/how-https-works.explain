@@ -1,0 +1,62 @@
+# How HTTPS keeps you safe. About 90 seconds. Items carry their own narration after "::",
+# so each one appears exactly when it is spoken and is highlighted while it is.
+voice: kokoro:af_heart
+
+title: How HTTPS Keeps You Safe
+  sub: What the padlock actually does
+  say: Every time you see a padlock in the address bar, three separate promises are being kept. Here is how.
+
+flow: You -> Coffee shop Wi-Fi -> Internet -> Bank
+  title: Your data travels through strangers
+  say: Your request to the bank takes a long road.
+  - You :: It starts on your laptop.
+  - Coffee shop Wi-Fi :: It goes through the coffee shop's Wi-Fi, run by someone you have never met.
+  - Internet :: Then across a dozen routers on the public internet.
+  - Bank :: And finally reaches the bank's server.
+
+zoom: Coffee shop Wi-Fi
+  note: Anyone on this network can read plain HTTP traffic. With HTTPS they see only scrambled bytes.
+  say: On plain HTTP, anyone on that Wi-Fi can read your password. On HTTPS, they see only scrambled bytes.
+
+steps: The handshake, in four moves
+  say: The handshake takes four moves.
+  - Hello | Your browser lists the ciphers it supports and sends a random number :: First, hello. Your browser says which ciphers it speaks and sends a random number.
+  - Certificate | The bank sends its certificate, signed by an authority your browser already trusts :: Second, the bank sends its certificate, signed by an authority your browser already trusts.
+  - Key exchange | Both sides derive the same secret key without ever sending it :: Third, both sides derive the same secret key without ever sending it.
+  - Encrypted | From here on, every byte is encrypted with that shared key :: And from here on, every byte is encrypted with that shared key.
+
+compare: Public key | Private key
+  say: Two keys, two jobs.
+  - Shared with everyone | Never leaves the server :: The public key is shared with everyone. The private key never leaves the server.
+  - Locks the box | Opens the box :: The public key locks the box. Only the private key opens it.
+  - Printed on the certificate | Stored in a hardware module :: One is printed on the certificate. The other sits in a hardware module.
+
+callout: The secret key is never sent over the network. Both sides compute it independently from public values and private randomness. That is the trick that makes eavesdropping useless.
+  title: Why nobody can just listen in
+  say: The secret key is never transmitted. Both sides compute it on their own. So there is nothing on the wire worth stealing.
+
+table: Three promises of HTTPS
+  say: HTTPS makes three promises.
+  - Promise | Threat stopped | Mechanism
+  - Privacy | Eavesdropping | Symmetric encryption, AES :: Privacy, against eavesdropping, using symmetric encryption.
+  - Integrity | Tampering | Authentication tags on every record :: Integrity, against tampering, with an authentication tag on every record.
+  - Identity | Impersonation | Certificates and trusted authorities :: And identity, against impersonation, through certificates.
+
+code: What the browser checks
+  lang: text
+  highlight: 2,4
+  - certificate.domain    == "bank.com"
+  - certificate.expires   >  today
+  - certificate.issuer    in trusted_authorities
+  - signature.valid       == true
+  say: Before trusting a site, the browser checks the domain, the expiry date, the issuer, and the signature. Fail any one, and you get the red warning page.
+
+quote: Encryption works. Properly implemented strong crypto systems are one of the few things that you can rely on.
+  by: Edward Snowden
+  say: As Snowden put it, properly implemented strong crypto is one of the few things you can rely on.
+
+list: Remember
+  say: Three things to remember.
+  - The padlock means encrypted, not honest. Scam sites use HTTPS too. :: The padlock means encrypted, not honest. Scam sites use HTTPS too.
+  - The handshake makes a fresh key for every connection. :: Every connection gets a fresh key.
+  - Certificates prove identity. Check the domain, not the padlock. :: And always check the domain, not the padlock.

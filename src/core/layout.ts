@@ -1,0 +1,715 @@
+import * as kiwi from '@lume/kiwi'
+import { wrap, SANS, LINE_HEIGHT, fontStackFor, fontStack, scriptOfLang, type Measurer, type Script } from './measure.js'
+import { MARGIN, THEMES, ASPECTS, DEFAULT_META } from './types.js'
+import type { Scene, ResolvedScene, Elem, TextElem, RectElem, Box, FlowScene, Camera, DocMeta, Theme, Pt } from './types.js'
+import { iconFor, stripIcon } from './icons.js'
+
+// ---------- strengths (ordered) ----------
+// required > TIE (keep siblings equal) > PREF (preferred font size) > medium (positioning) > weak (proportional hints)
+const REQ = kiwi.Strength.required
+const TIE = kiwi.Strength.create(10, 0, 0)
+const HEAD = kiwi.Strength.create(5, 0, 0) // headings shrink only after body text has
+const PREF = kiwi.Strength.strong
+const POS = kiwi.Strength.medium
+const HINT = kiwi.Strength.weak
+
+
+type V = kiwi.Variable
+type Term = number | V | [number, V] | kiwi.Expression
+const E = (...t: Term[]) => new kiwi.Expression(...t)
+const M = MARGIN
+/** Per-document geometry and palette. Set once per layoutAll() call; layout is synchronous. */
+const G = { W: 1920, H: 1080, CW: 1920 - 2 * M }
+let T: Theme = THEMES.dark
+let DOC_SCRIPT: Script = 'latin'
+/** Icon resolver injected by the host (Node reads lucide-static; the browser gets pre-resolved data URIs). */
+export type IconResolver = (name: string, color: string) => string | undefined
+let ICONS: IconResolver | undefined
+/** Image size resolver for `image:` blocks (Node: skia; browser: HTMLImageElement). */
+export type ImageSizer = (src: string) => { w: number; h: number } | undefined
+let IMAGE_SIZE: ImageSizer | undefined
+export function setLayoutHost(h: { icons?: IconResolver; imageSize?: ImageSizer }) { ICONS = h.icons; IMAGE_SIZE = h.imageSize }
+
+interface BoxV { x: V; y: V; w: V; h: V }
+interface TextV extends BoxV {
+  fs: V; lines: string[]; spec: TextSpec
+}
+interface TextSpec {
+  id: string; text: string; family?: string; weight?: string; pref: number; min: number
+  color?: string; align?: 'left' | 'center'; wrapW?: number; heading?: boolean
+}
+
+class Ctx {
+  constructor(public m: Measurer) {}
+  s = new kiwi.Solver()
+  n = 0
+  v(name: string) { return new kiwi.Variable(name) }
+  c(lhs: Term[], op: kiwi.Operator, rhs: Term[], st = REQ) {
+    this.s.addConstraint(new kiwi.Constraint(E(...lhs), op, E(...rhs), st))
+  }
+  eq(a: Term[], b: Term[], st = REQ) { this.c(a, kiwi.Operator.Eq, b, st) }
+  ge(a: Term[], b: Term[], st = REQ) { this.c(a, kiwi.Operator.Ge, b, st) }
+  le(a: Term[], b: Term[], st = REQ) { this.c(a, kiwi.Operator.Le, b, st) }
+
+  box(id: string): BoxV {
+    return { x: this.v(id + '.x'), y: this.v(id + '.y'), w: this.v(id + '.w'), h: this.v(id + '.h') }
+  }
+  /** Box must stay inside bounds. REQUIRED: this is what makes off-screen impossible. */
+  inside(b: BoxV, r: Box = { x: M, y: M, w: G.CW, h: G.H - 2 * M }, pad = 0) {
+    this.ge([b.x], [r.x + pad]); this.ge([b.y], [r.y + pad])
+    this.le([b.x, b.w], [r.x + r.w - pad]); this.le([b.y, b.h], [r.y + r.h - pad])
+  }
+  /** Box b inside box a (variable parent) with padding. */
+  within(b: BoxV, a: BoxV, pad: number) {
+    this.ge([b.x], [a.x, pad]); this.ge([b.y], [a.y, pad])
+    this.le([b.x, b.w], [a.x, a.w, -pad]); this.le([b.y, b.h], [a.y, a.h, -pad])
+  }
+  /** b strictly below a. REQUIRED: this is what makes vertical overlap impossible. */
+  below(a: BoxV, b: BoxV, gap: number, tight = POS) {
+    this.ge([b.y], [a.y, a.h, gap]); this.eq([b.y], [a.y, a.h, gap], tight)
+  }
+  /** b strictly right of a. REQUIRED. */
+  rightOf(a: BoxV, b: BoxV, gap: number, tight?: number) {
+    this.ge([b.x], [a.x, a.w, gap]); if (tight) this.eq([b.x], [a.x, a.w, gap], tight)
+  }
+  centerX(b: BoxV, cx: Term[], st = POS) { this.eq([b.x, [0.5, b.w]], cx, st) }
+  centerY(b: BoxV, cy: Term[], st = POS) { this.eq([b.y, [0.5, b.h]], cy, st) }
+  sameCenterX(a: BoxV, b: BoxV, st = POS) { this.eq([a.x, [0.5, a.w]], [b.x, [0.5, b.w]], st) }
+  sameCenterY(a: BoxV, b: BoxV, st = POS) { this.eq([a.y, [0.5, a.h]], [b.y, [0.5, b.h]], st) }
+
+  /** Text whose font size is a solver variable: width/height scale linearly with it. */
+  text(spec: TextSpec): TextV {
+    // Family: document `lang:` script first, then the text's own script, so measuring and drawing use one named face.
+    const family = fontStack(fontStackFor(spec.family ?? SANS, DOC_SCRIPT), spec.text), weight = spec.weight ?? 'normal'
+    const lines = spec.wrapW ? wrap(this.m, spec.text, family, weight, spec.pref, spec.wrapW) : [spec.text]
+    const kw = Math.max(...lines.map((l) => this.m.textWidth(l, family, weight, 100))) / 100
+    // Box height: line boxes plus any ink that would hang below the last line (descenders, Indic matras).
+    // draw.ts places each line's em box at y + i*lh + (lh - size)/2 with textBaseline 'top', so ink bottom =
+    // (lh - size)/2 + fontAscent + inkDescent; anything past lh is overflow. Linear in size, measured once at 100.
+    let overflow = 0
+    if (this.m.textMetrics) {
+      const last = lines[lines.length - 1], mt = this.m.textMetrics(last, family, weight, 100)
+      overflow = Math.max(0, (LINE_HEIGHT * 100 - 100) / 2 + mt.fontAscent + mt.inkDescent - LINE_HEIGHT * 100) / 100
+    }
+    const kh = LINE_HEIGHT * lines.length + overflow
+    const t: TextV = { ...this.box(spec.id), fs: this.v(spec.id + '.fs'), lines, spec: { ...spec, family, weight } }
+    this.eq([t.w], [[kw, t.fs]]); this.eq([t.h], [[kh, t.fs]])
+    this.ge([t.fs], [spec.min]); this.eq([t.fs], [spec.pref], spec.heading ? HEAD : PREF)
+    return t
+  }
+  tieFs(ts: TextV[]) { for (let i = 1; i < ts.length; i++) this.eq([ts[i].fs], [ts[0].fs], TIE) }
+
+  solve() { this.s.updateVariables() }
+  out(b: BoxV): Box { return { x: b.x.value(), y: b.y.value(), w: b.w.value(), h: b.h.value() } }
+  /** Tag elements with the DSL item index they belong to (sync uses it). */
+  tag(item: number, ...es: Elem[]): Elem[] { for (const e of es) e.item = item; return es }
+  /** Square icon box whose side is `k` times a text's font size, so it scales with the text it decorates. */
+  icon(id: string, fs: V, k: number): BoxV {
+    const b = this.box(id); this.eq([b.w], [[k, fs]]); this.eq([b.h], [[k, fs]]); return b
+  }
+  imageElem(id: string, b: BoxV, src: string, enter: number, radius = 0): Elem {
+    return { type: 'image', id, box: this.out(b), src, radius, enter, solid: true }
+  }
+  textElem(t: TextV, enter: number, solid = true): TextElem {
+    return { type: 'text', id: t.spec.id, box: this.out(t), enter, solid, lines: t.lines, size: t.fs.value(),
+      font: t.spec.family!, weight: t.spec.weight!, color: t.spec.color ?? T.text, align: t.spec.align ?? 'center' }
+  }
+  rectElem(id: string, b: BoxV, enter: number, o: { fill: string; stroke?: string; radius?: number; solid?: boolean }): RectElem {
+    return { type: 'rect', id, box: this.out(b), enter, solid: o.solid ?? false, fill: o.fill, stroke: o.stroke, radius: o.radius ?? 20 }
+  }
+}
+
+function duration(scene: Scene, lastEnter: number): number {
+  const words = scene.say ? scene.say.split(/\s+/).length : 0
+  const spoken = words ? words / 2.6 + 1 : 0
+  return Math.max(scene.dur ?? 0, spoken, lastEnter + 1.8, 3)
+}
+
+// ---------- scene layouts ----------
+
+function title(s: Extract<Scene, { kind: 'title' }>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m)
+  const t = c.text({ id: 'title', text: s.text, weight: 'bold', pref: 104, min: 40, wrapW: G.CW, heading: true })
+  c.inside(t); c.centerX(t, [G.W / 2])
+  const elems: Elem[] = []
+  if (s.sub) {
+    const sub = c.text({ id: 'sub', text: s.sub, pref: 48, min: 24, wrapW: G.CW * 0.8, color: T.muted })
+    c.inside(sub); c.centerX(sub, [G.W / 2]); c.below(t, sub, 32)
+    c.eq([t.y, sub.y, sub.h], [G.H], POS)
+    c.solve(); elems.push(c.textElem(t, 0), c.textElem(sub, 0.6))
+  } else { c.centerY(t, [G.H / 2]); c.solve(); elems.push(c.textElem(t, 0)) }
+  return { kind: 'title', elems, dur: duration(s, 0.6), say: s.say }
+}
+
+function compare(s: Extract<Scene, { kind: 'compare' }>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), pad = 40, gap = 48
+  const L = c.box('cardL'), R = c.box('cardR')
+  c.inside(L); c.inside(R)
+  c.eq([L.x], [M], POS); c.eq([R.x, R.w], [G.W - M], POS)
+  c.rightOf(L, R, gap, POS); c.eq([L.w], [R.w], TIE); c.eq([L.h], [R.h], TIE)
+  c.centerY(L, [G.H / 2]); c.centerY(R, [G.H / 2])
+  const wrapW = (G.CW - gap) / 2 - 2 * pad
+  const mk = (card: BoxV, side: string, head: string, cells: string[]) => {
+    const h = c.text({ id: `head${side}`, text: head, weight: 'bold', pref: 54, min: 24, wrapW, color: T.accent, heading: true })
+    c.within(h, card, pad); c.sameCenterX(h, card); c.eq([h.y], [card.y, pad])
+    const ts = cells.map((txt, i) => c.text({ id: `cell${side}${i}`, text: txt, pref: 38, min: 20, wrapW, align: 'left' }))
+    let prev: BoxV = h
+    ts.forEach((t, i) => { c.within(t, card, pad); c.eq([t.x], [card.x, pad], POS); c.below(prev, t, i === 0 ? 44 : 22); prev = t })
+    c.ge([card.y, card.h], [prev.y, prev.h, pad]); c.eq([card.y, card.h], [prev.y, prev.h, pad], POS)
+    c.tieFs(ts)
+    return { h, ts }
+  }
+  const l = mk(L, 'L', s.left, s.rows.map((r) => r[0]))
+  const r = mk(R, 'R', s.right, s.rows.map((r) => r[1]))
+  for (let i = 0; i < s.rows.length; i++) c.eq([l.ts[i].y], [r.ts[i].y], TIE)
+  c.eq([l.h.fs], [r.h.fs], TIE); if (l.ts.length) c.eq([l.ts[0].fs], [r.ts[0].fs], TIE)
+  c.solve()
+  const elems: Elem[] = [
+    c.rectElem('cardL', L, 0, { fill: T.card, stroke: T.cardStroke }),
+    c.rectElem('cardR', R, 0, { fill: T.card, stroke: T.cardStroke }),
+    c.textElem(l.h, 0.25), c.textElem(r.h, 0.25),
+  ]
+  for (const [side, card, hd] of [['L', L, l.h], ['R', R, r.h]] as const) {
+    const cb = c.out(card), hb = c.out(hd), y = hb.y + hb.h + 18
+    elems.push({ type: 'line', id: `rule${side}`, box: { x: cb.x + pad, y: y - 1, w: cb.w - 2 * pad, h: 2 }, enter: 0.25, solid: false,
+      from: { x: cb.x + pad, y }, to: { x: cb.x + cb.w - pad, y }, color: T.cardStroke, width: 2 })
+  }
+  let last = 0.25
+  s.rows.forEach((_, i) => { last = 0.7 + i * 0.5; elems.push(...c.tag(i, c.textElem(l.ts[i], last), c.textElem(r.ts[i], last))) })
+  return { kind: 'compare', elems, dur: duration(s, last), say: s.say }
+}
+
+const ARROW_MIN = 120
+/** Shared by flow + zoom. Returns elems and node boxes. */
+function flowCore(c: Ctx, s: FlowScene) {
+  const padX = 40, padY = 28
+  const labelW = (G.CW - (s.nodes.length - 1) * ARROW_MIN) / s.nodes.length - 2 * padX
+  const nodes = s.nodes.map((n, i) => {
+    const label = c.text({ id: `label${i}`, text: stripIcon(n), weight: '600', pref: 44, min: 22, wrapW: labelW })
+    const name = ICONS && iconFor(n), src = name ? ICONS!(name, T.accent) : undefined
+    return { box: c.box(`node${i}`), label, icon: src ? { src, box: c.icon(`icon${i}`, label.fs, 1.4) } : undefined }
+  })
+  c.tieFs(nodes.map((n) => n.label))
+  let titleT: TextV | undefined
+  if (s.title) { titleT = c.text({ id: 'ftitle', text: s.title, weight: 'bold', pref: 56, min: 28, wrapW: G.CW, heading: true }); c.inside(titleT); c.centerX(titleT, [G.W / 2]); c.eq([titleT.y], [M], POS) }
+  nodes.forEach((n, i) => {
+    c.inside(n.box)
+    if (n.icon) {
+      // icon above label, both centred; node grows to hold the column
+      c.ge([n.box.w], [n.label.w, 2 * padX]); c.ge([n.box.w], [n.icon.box.w, 2 * padX]); c.eq([n.box.w], [n.label.w, 2 * padX], POS)
+      c.eq([n.box.h], [n.icon.box.h, n.label.h, 2 * padY + 10])
+      c.sameCenterX(n.label, n.box, REQ); c.sameCenterX(n.icon.box, n.box, REQ)
+      c.eq([n.icon.box.y], [n.box.y, padY]); c.below(n.icon.box, n.label, 10)
+    } else {
+      c.eq([n.box.w], [n.label.w, 2 * padX]); c.ge([n.box.h], [n.label.h, 2 * padY]); c.eq([n.box.h], [n.label.h, 2 * padY], POS)
+      c.sameCenterX(n.label, n.box, REQ); c.sameCenterY(n.label, n.box, REQ)
+    }
+    c.centerY(n.box, [G.H / 2])
+    if (i > 0) {
+      const p = nodes[i - 1].box
+      c.eq([n.box.h], [p.h], TIE); c.eq([n.box.y], [p.y], TIE)
+      c.rightOf(p, n.box, ARROW_MIN)
+      if (i > 1) { const pp = nodes[i - 2].box; c.eq([n.box.x, [-1, p.x], [-1, p.w]], [p.x, [-1, pp.x], [-1, pp.w]], TIE) }
+      else c.eq([n.box.x], [p.x, p.w, 170], POS)
+    }
+    if (titleT) c.ge([n.box.y], [titleT.y, titleT.h, 60])
+  })
+  const first = nodes[0].box, last = nodes[nodes.length - 1].box
+  c.eq([first.x, last.x, last.w], [G.W], POS)
+  c.solve()
+  const elems: Elem[] = []
+  if (titleT) elems.push(c.textElem(titleT, 0))
+  const boxes: Box[] = []
+  nodes.forEach((n, i) => {
+    const t = i * 0.55
+    elems.push(...c.tag(i, c.rectElem(`node${i}`, n.box, t, { fill: T.node, stroke: T.accent, radius: 18, solid: true }), c.textElem(n.label, t, false)))
+    if (n.icon) elems.push(...c.tag(i, { ...c.imageElem(`icon${i}`, n.icon.box, n.icon.src, t), solid: false }))
+    boxes.push(c.out(n.box))
+    if (i > 0) {
+      const a = boxes[i - 1], b = boxes[i], cy = a.y + a.h / 2
+      const from = { x: a.x + a.w + 16, y: cy }, to = { x: b.x - 16, y: cy }
+      elems.push({ type: 'arrow', id: `arrow${i}`, from, to, color: T.muted, enter: t - 0.2, solid: true, item: i, box: { x: from.x, y: cy - 14, w: to.x - from.x, h: 28 } })
+    }
+  })
+  return { elems, boxes, lastEnter: (nodes.length - 1) * 0.55 }
+}
+
+function flow(s: FlowScene, m: Measurer): ResolvedScene {
+  const c = new Ctx(m)
+  const { elems, lastEnter } = flowCore(c, s)
+  return { kind: 'flow', elems, dur: duration(s, lastEnter), say: s.say }
+}
+
+function zoom(s: Extract<Scene, { kind: 'zoom' }>, prev: FlowScene | undefined, m: Measurer): ResolvedScene {
+  if (!prev) throw new Error(`line ${s.line}: "zoom" must follow a "flow" block`)
+  const idx = prev.nodes.findIndex((n) => n.toLowerCase() === s.target.toLowerCase())
+  if (idx < 0) throw new Error(`line ${s.line}: zoom target "${s.target}" is not a node of the previous flow (${prev.nodes.join(', ')})`)
+  const c = new Ctx(m)
+  const core = flowCore(c, prev)
+  const elems: Elem[] = core.elems.map((e) => ({ ...e, enter: -1 }))
+  const nb = core.boxes[idx]
+  const scale = Math.min(3.2, Math.max(1.6, Math.min((G.W * 0.5) / nb.w, (G.H * 0.4) / nb.h)))
+  const vw = G.W / scale, vh = G.H / scale
+  const from: Camera = { x: G.W / 2, y: G.H / 2, scale: 1 }
+  const to: Camera = { x: nb.x + nb.w / 2, y: nb.y + nb.h / 2 + vh * 0.14, scale }
+  const viewport: Box = { x: to.x - vw / 2, y: to.y - vh / 2, w: vw, h: vh }
+  let lastEnter = 1.4
+  if (s.note) {
+    // Second solve: note lives in world space but must fit the zoomed viewport and sit below the node.
+    const c2 = new Ctx(m)
+    const nodeBox = { x: c2.v('nx'), y: c2.v('ny'), w: c2.v('nw'), h: c2.v('nh') }
+    c2.eq([nodeBox.x], [nb.x]); c2.eq([nodeBox.y], [nb.y]); c2.eq([nodeBox.w], [nb.w]); c2.eq([nodeBox.h], [nb.h])
+    const note = c2.text({ id: 'note', text: s.note, pref: 44 / scale, min: 18 / scale, wrapW: vw * 0.72, color: T.text })
+    c2.inside(note, viewport, 36 / scale)
+    c2.below(nodeBox, note, 44 / scale)
+    c2.centerX(note, [to.x])
+    c2.solve()
+    lastEnter = 1.6
+    elems.push(c2.textElem(note, lastEnter))
+  }
+  return { kind: 'zoom', elems, dur: duration(s, lastEnter), say: s.say, camera: { from, to, t0: 0.3, t1: 1.4 } }
+}
+
+function callout(s: Extract<Scene, { kind: 'callout' }>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), pad = 56
+  const card = c.box('card'); c.inside(card); c.centerX(card, [G.W / 2]); c.centerY(card, [G.H / 2])
+  const wrapW = G.CW * 0.6
+  const body = c.text({ id: 'body', text: s.text, pref: 44, min: 22, wrapW })
+  c.within(body, card, pad); c.sameCenterX(body, card)
+  c.eq([card.x, card.w], [body.x, body.w, pad], POS)
+  let top: BoxV = card, gap = pad, titleT: TextV | undefined
+  if (s.title) {
+    titleT = c.text({ id: 'ctitle', text: s.title, weight: 'bold', pref: 50, min: 24, wrapW, color: T.accent, heading: true })
+    c.within(titleT, card, pad); c.sameCenterX(titleT, card); c.eq([titleT.y], [card.y, pad])
+    c.eq([card.x, card.w], [titleT.x, titleT.w, pad], POS)
+    top = titleT; gap = 24
+  }
+  if (titleT) c.below(top, body, gap); else c.eq([body.y], [card.y, pad])
+  c.ge([card.y, card.h], [body.y, body.h, pad]); c.eq([card.y, card.h], [body.y, body.h, pad], POS)
+  c.solve()
+  const elems: Elem[] = [c.rectElem('card', card, 0, { fill: T.accentSoft, stroke: T.accent, radius: 28 })]
+  if (titleT) elems.push(c.textElem(titleT, 0.3))
+  elems.push(c.textElem(body, 0.5))
+  return { kind: 'callout', elems, dur: duration(s, 0.5), say: s.say }
+}
+
+function list(s: Extract<Scene, { kind: 'list' }>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), indent = 56
+  const t = c.text({ id: 'ltitle', text: s.title, weight: 'bold', pref: 64, min: 28, wrapW: G.CW, align: 'left', heading: true })
+  c.inside(t); c.eq([t.x], [M], POS); c.eq([t.y], [M], POS)
+  const items = s.items.map((it, i) => c.text({ id: `item${i}`, text: it, pref: 42, min: 22, wrapW: G.CW - indent, align: 'left' }))
+  c.tieFs(items)
+  let prev: BoxV = t
+  items.forEach((it, i) => { c.inside(it); c.eq([it.x], [M + indent], POS); c.below(prev, it, i === 0 ? 56 : 26); prev = it })
+  c.solve()
+  const elems: Elem[] = [c.textElem(t, 0)]
+  let last = 0
+  items.forEach((it, i) => {
+    last = 0.5 + i * 0.5
+    const b = c.out(it), fs = it.fs.value(), d = Math.max(10, fs * 0.3)
+    elems.push({ type: 'rect', id: `bullet${i}`, box: { x: b.x - indent + 12, y: b.y + fs * LINE_HEIGHT / 2 - d / 2, w: d, h: d }, enter: last, solid: true, item: i, fill: T.accent, radius: d / 2 })
+    elems.push(...c.tag(i, c.textElem(it, last)))
+  })
+  return { kind: 'list', elems, dur: duration(s, last), say: s.say }
+}
+
+function equation(s: Extract<Scene, { kind: 'equation' }>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m)
+  const ex = c.text({ id: 'expr', text: s.expr, family: T.serif, weight: 'italic', pref: 120, min: 32 })
+  c.inside(ex); c.centerX(ex, [G.W / 2])
+  const elems: Elem[] = []
+  if (s.caption) {
+    const cap = c.text({ id: 'caption', text: s.caption, pref: 40, min: 22, wrapW: G.CW * 0.8, color: T.muted })
+    c.inside(cap); c.centerX(cap, [G.W / 2]); c.below(ex, cap, 40); c.eq([ex.y, cap.y, cap.h], [G.H], POS)
+    c.solve(); elems.push(c.textElem(ex, 0), c.textElem(cap, 0.7))
+  } else { c.centerY(ex, [G.H / 2]); c.solve(); elems.push(c.textElem(ex, 0)) }
+  return { kind: 'equation', elems, dur: duration(s, 0.7), say: s.say }
+}
+
+function timeline(s: Extract<Scene, { kind: 'timeline' }>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), n = s.events.length, AXIS_Y = G.H * 0.56, GAP = 28
+  let titleT: TextV | undefined
+  if (s.title) { titleT = c.text({ id: 'ttitle', text: s.title, weight: 'bold', pref: 56, min: 28, wrapW: G.CW, heading: true }); c.inside(titleT); c.centerX(titleT, [G.W / 2]); c.eq([titleT.y], [M], POS) }
+  const nums = s.events.map((e) => parseFloat(e.when))
+  const numeric = nums.every((v) => Number.isFinite(v)) && new Set(nums).size === n
+  const lo = Math.min(...nums), hi = Math.max(...nums)
+  const slotW = (G.CW - GAP * (n - 1)) / n
+  const evs = s.events.map((e, i) => {
+    const tx = c.v(`tx${i}`)
+    const when = c.text({ id: `when${i}`, text: e.when, weight: 'bold', pref: 34, min: 18, color: T.accent, wrapW: slotW })
+    const label = c.text({ id: `lbl${i}`, text: e.label, pref: 38, min: 20, wrapW: slotW })
+    c.inside(when); c.inside(label)
+    c.centerX(when, [tx], TIE); c.centerX(label, [tx], TIE)
+    c.eq([when.y, when.h], [AXIS_Y - 30], POS); c.le([when.y, when.h], [AXIS_Y - 24])
+    c.eq([label.y], [AXIS_Y + 36], POS); c.ge([label.y], [AXIS_Y + 24])
+    if (titleT) c.ge([when.y], [titleT.y, titleT.h, 40])
+    const frac = numeric && hi > lo ? (nums[i] - lo) / (hi - lo) : i / (n - 1)
+    c.eq([tx], [M + 60 + frac * (G.CW - 120)], HINT)
+    return { tx, when, label }
+  })
+  c.tieFs(evs.map((e) => e.when)); c.tieFs(evs.map((e) => e.label))
+  for (let i = 1; i < n; i++) {
+    c.rightOf(evs[i - 1].when, evs[i].when, GAP); c.rightOf(evs[i - 1].label, evs[i].label, GAP)
+    c.ge([evs[i].tx], [evs[i - 1].tx, 48])
+  }
+  c.solve()
+  const elems: Elem[] = []
+  if (titleT) elems.push(c.textElem(titleT, 0))
+  elems.push({ type: 'line', id: 'axis', from: { x: M, y: AXIS_Y }, to: { x: G.W - M, y: AXIS_Y }, color: T.cardStroke, width: 4, enter: 0.2, solid: false, box: { x: M, y: AXIS_Y - 2, w: G.CW, h: 4 } })
+  let last = 0
+  evs.forEach((e, i) => {
+    last = 0.5 + i * 0.6
+    const x = e.tx.value(), r = 11
+    elems.push({ type: 'rect', id: `tick${i}`, box: { x: x - r, y: AXIS_Y - r, w: 2 * r, h: 2 * r }, enter: last, solid: true, item: i, fill: T.accent, radius: r })
+    elems.push(...c.tag(i, c.textElem(e.when, last), c.textElem(e.label, last + 0.15)))
+  })
+  return { kind: 'timeline', elems, dur: duration(s, last + 0.15), say: s.say }
+}
+
+
+type S<K extends Scene['kind']> = Extract<Scene, { kind: K }>
+
+function topTitle(c: Ctx, id: string, text: string | undefined, align: 'left' | 'center' = 'left'): TextV | undefined {
+  if (!text) return undefined
+  const t = c.text({ id, text, weight: 'bold', pref: 60, min: 28, wrapW: G.CW, align, heading: true })
+  c.inside(t); c.eq([t.y], [M], POS)
+  if (align === 'left') c.eq([t.x], [M], POS); else c.centerX(t, [G.W / 2])
+  return t
+}
+/** Anchor a vertical group: under the title if there is one, else centred in the frame. */
+function anchorColumn(c: Ctx, title: TextV | undefined, first: BoxV, last: BoxV, gap: number) {
+  if (title) c.below(title, first, gap)
+  else c.eq([first.y, last.y, last.h], [G.H], POS)
+}
+
+function steps(s: S<'steps'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), badge = 56, indent = badge + 28
+  const title = topTitle(c, 'stitle', s.title)
+  const rows = s.items.map((it, i) => {
+    const t = c.text({ id: `step${i}t`, text: it.title, weight: '600', pref: 44, min: 22, wrapW: G.CW - indent, align: 'left' })
+    const b = it.body ? c.text({ id: `step${i}b`, text: it.body, pref: 34, min: 18, wrapW: G.CW - indent, align: 'left', color: T.muted }) : undefined
+    c.inside(t); c.eq([t.x], [M + indent], POS); c.ge([t.h], [badge])
+    if (b) { c.inside(b); c.eq([b.x], [M + indent], POS); c.below(t, b, 8) }
+    return { t, b, last: b ?? t }
+  })
+  rows.forEach((r, i) => { if (i) c.below(rows[i - 1].last, r.t, 36) })
+  c.tieFs(rows.map((r) => r.t)); c.tieFs(rows.flatMap((r) => (r.b ? [r.b] : [])))
+  anchorColumn(c, title, rows[0].t, rows[rows.length - 1].last, 56)
+  c.solve()
+  const elems: Elem[] = []
+  if (title) elems.push(c.textElem(title, 0))
+  let last = 0
+  rows.forEach((r, i) => {
+    last = 0.5 + i * 0.6
+    const tb = c.out(r.t), cy = tb.y + r.t.fs.value() * LINE_HEIGHT / 2, d = badge
+    if (i) { const pb = c.out(rows[i - 1].t), py = pb.y + rows[i - 1].t.fs.value() * LINE_HEIGHT / 2
+      elems.push({ type: 'line', id: `conn${i}`, from: { x: M + d / 2, y: py + d / 2 + 6 }, to: { x: M + d / 2, y: cy - d / 2 - 6 }, color: T.cardStroke, width: 3, enter: last - 0.2, solid: false, box: { x: M + d / 2 - 2, y: py + d / 2 + 6, w: 4, h: Math.max(0, cy - py - d - 12) } }) }
+    elems.push({ type: 'rect', id: `badge${i}`, box: { x: M, y: cy - d / 2, w: d, h: d }, fill: T.accent, radius: d / 2, enter: last, solid: true, item: i })
+    const fs = d * 0.5, lh = fs * LINE_HEIGHT
+    elems.push({ type: 'text', id: `num${i}`, lines: [String(i + 1)], size: fs, font: SANS, weight: 'bold', color: '#ffffff', align: 'center', box: { x: M, y: cy - lh / 2, w: d, h: lh }, enter: last, solid: false, item: i })
+    elems.push(...c.tag(i, c.textElem(r.t, last))); if (r.b) elems.push(...c.tag(i, c.textElem(r.b, last + 0.1)))
+  })
+  return { kind: 'steps', elems, dur: duration(s, last + 0.1), say: s.say }
+}
+
+function grid(s: S<'grid'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), n = s.cards.length, cols = n <= 4 ? 2 : 3, gap = 32, pad = 36
+  const cardW = (G.CW - (cols - 1) * gap) / cols
+  const title = topTitle(c, 'gtitle', s.title, 'center')
+  const cards = s.cards.map((card, i) => {
+    const b = c.box(`card${i}`), col = i % cols, row = Math.floor(i / cols)
+    c.inside(b); c.eq([b.w], [cardW], POS); c.eq([b.x], [M + col * (cardW + gap)], POS)
+    const ct = c.text({ id: `card${i}t`, text: stripIcon(card.title), weight: '600', pref: 40, min: 20, wrapW: cardW - 2 * pad, align: 'left', color: T.accent })
+    const cb = card.body ? c.text({ id: `card${i}b`, text: card.body, pref: 32, min: 18, wrapW: cardW - 2 * pad, align: 'left' }) : undefined
+    const iname = ICONS && iconFor(card.title), isrc = iname ? ICONS!(iname, T.accent) : undefined
+    const ic = isrc ? { src: isrc, box: c.icon(`card${i}i`, ct.fs, 1.3) } : undefined
+    c.within(ct, b, pad); c.eq([ct.x], [b.x, pad], POS)
+    if (ic) { c.within(ic.box, b, pad); c.eq([ic.box.x], [b.x, pad], POS); c.eq([ic.box.y], [b.y, pad]); c.below(ic.box, ct, 14) } else c.eq([ct.y], [b.y, pad])
+    let lastT: BoxV = ct
+    if (cb) { c.within(cb, b, pad); c.eq([cb.x], [b.x, pad], POS); c.below(ct, cb, 12); lastT = cb }
+    c.ge([b.y, b.h], [lastT.y, lastT.h, pad]); c.eq([b.y, b.h], [lastT.y, lastT.h, pad], POS)
+    return { b, ct, cb, col, row, ic }
+  })
+  cards.forEach((k, i) => {
+    if (k.col) { c.rightOf(cards[i - 1].b, k.b, gap); c.eq([k.b.y], [cards[i - 1].b.y]) }
+    if (k.row) c.below(cards[i - cols].b, k.b, gap)
+    if (i) { c.eq([k.b.w], [cards[0].b.w], TIE); c.eq([k.b.h], [cards[0].b.h], TIE) }
+  })
+  c.tieFs(cards.map((k) => k.ct)); c.tieFs(cards.flatMap((k) => (k.cb ? [k.cb] : [])))
+  anchorColumn(c, title, cards[0].b, cards[cards.length - 1].b, 48)
+  c.solve()
+  const elems: Elem[] = []
+  if (title) elems.push(c.textElem(title, 0))
+  let last = 0
+  cards.forEach((k, i) => {
+    last = 0.4 + i * 0.35
+    elems.push(...c.tag(i, c.rectElem(`card${i}`, k.b, last, { fill: T.card, stroke: T.cardStroke, radius: 22 }), c.textElem(k.ct, last + 0.1)))
+    if (k.ic) elems.push(...c.tag(i, { ...c.imageElem(`card${i}i`, k.ic.box, k.ic.src, last + 0.05), solid: false }))
+    if (k.cb) elems.push(...c.tag(i, c.textElem(k.cb, last + 0.15)))
+  })
+  return { kind: 'grid', elems, dur: duration(s, last + 0.15), say: s.say }
+}
+
+function code(s: S<'code'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), pad = 36, gutter = 72
+  const title = topTitle(c, 'ktitle', s.title)
+  const card = c.box('kcard'); c.inside(card); c.eq([card.x], [M], POS); c.eq([card.x, card.w], [G.W - M], POS)
+  const lines = s.lines.map((ln, i) => c.text({ id: `ln${i}`, text: ln || ' ', family: T.mono, pref: 32, min: 14, align: 'left' }))
+  c.tieFs(lines)
+  lines.forEach((t, i) => {
+    c.within(t, card, pad); c.eq([t.x], [card.x, pad + gutter], POS); c.ge([t.x], [card.x, pad + gutter])
+    if (i) c.below(lines[i - 1], t, 4); else c.eq([t.y], [card.y, pad])
+  })
+  const lastL = lines[lines.length - 1]
+  c.ge([card.y, card.h], [lastL.y, lastL.h, pad]); c.eq([card.y, card.h], [lastL.y, lastL.h, pad], POS)
+  anchorColumn(c, title, card, card, 40)
+  c.solve()
+  const elems: Elem[] = []
+  if (title) elems.push(c.textElem(title, 0))
+  elems.push(c.rectElem('kcard', card, 0, { fill: T.card, stroke: T.cardStroke, radius: 18 }))
+  const cb = c.out(card), fs = lines[0].fs.value()
+  let last = 0
+  lines.forEach((t, i) => {
+    last = 0.3 + Math.min(i, 12) * 0.1
+    const b = c.out(t)
+    if (s.highlight.includes(i + 1)) elems.push({ type: 'rect', id: `hl${i}`, box: { x: cb.x + 10, y: b.y - 2, w: cb.w - 20, h: b.h + 4 }, fill: T.accentSoft, radius: 6, enter: last, solid: false })
+    const nfs = fs * 0.85, nlh = nfs * LINE_HEIGHT
+    elems.push({ type: 'text', id: `num${i}`, lines: [String(i + 1)], size: nfs, font: T.mono, weight: 'normal', color: T.muted, align: 'left', box: { x: cb.x + pad, y: b.y + (b.h - nlh) / 2, w: gutter - 24, h: nlh }, enter: last, solid: false })
+    elems.push(c.textElem(t, last))
+  })
+  return { kind: 'code', elems, dur: duration(s, last), say: s.say }
+}
+
+function table(s: S<'table'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), ncol = s.header.length, padX = 24, padY = 16
+  const title = topTitle(c, 'tbtitle', s.title)
+  const cols = s.header.map((_, j) => ({ x: c.v(`col${j}.x`), w: c.v(`col${j}.w`) }))
+  cols.forEach((col, j) => {
+    if (j) { c.eq([col.x], [cols[j - 1].x, cols[j - 1].w]); c.eq([col.w], [cols[0].w], POS) } else c.eq([col.x], [M])
+    c.ge([col.w], [2 * padX])
+  })
+  c.eq([cols[ncol - 1].x, cols[ncol - 1].w], [G.W - M], POS); c.le([cols[ncol - 1].x, cols[ncol - 1].w], [G.W - M])
+  const wrapW = G.CW / ncol - 2 * padX
+  const allRows = [s.header, ...s.rows]
+  const rows = allRows.map((cells, i) => {
+    const y = c.v(`row${i}.y`), h = c.v(`row${i}.h`)
+    const ts = cells.map((txt, j) => {
+      const t = c.text({ id: `c${i}_${j}`, text: txt, weight: i === 0 ? '600' : 'normal', pref: 34, min: 16, wrapW, align: 'left', color: i === 0 ? T.accent : T.text })
+      c.ge([t.x], [cols[j].x, padX]); c.le([t.x, t.w], [cols[j].x, cols[j].w, -padX]); c.eq([t.x], [cols[j].x, padX], POS)
+      c.eq([t.y], [y, padY])
+      c.ge([y, h], [t.y, t.h, padY]); c.eq([y, h], [t.y, t.h, padY], POS)
+      return t
+    })
+    return { y, h, ts }
+  })
+  rows.forEach((r, i) => { if (i) c.eq([r.y], [rows[i - 1].y, rows[i - 1].h]) })
+  c.tieFs(rows.flatMap((r) => r.ts))
+  const first = rows[0], lastR = rows[rows.length - 1]
+  c.ge([first.y], [M]); c.le([lastR.y, lastR.h], [G.H - M])
+  const tableBox: BoxV = { x: cols[0].x, y: first.y, w: c.v('tw'), h: c.v('th') }
+  c.eq([tableBox.w], [cols[ncol - 1].x, cols[ncol - 1].w, [-1, cols[0].x]]); c.eq([tableBox.h], [lastR.y, lastR.h, [-1, first.y]])
+  anchorColumn(c, title, tableBox, tableBox, 40)
+  c.solve()
+  const elems: Elem[] = []
+  if (title) elems.push(c.textElem(title, 0))
+  const tb = c.out(tableBox), hb = { x: tb.x, y: first.y.value(), w: tb.w, h: first.h.value() }
+  elems.push({ type: 'rect', id: 'thead', box: hb, fill: T.accentSoft, radius: 0, enter: 0.3, solid: false })
+  elems.push({ type: 'rect', id: 'tborder', box: tb, fill: 'transparent', stroke: T.cardStroke, radius: 0, enter: 0.3, solid: false })
+  let last = 0.3
+  rows.forEach((r, i) => {
+    last = i === 0 ? 0.3 : 0.6 + (i - 1) * 0.3
+    if (i) { const y = r.y.value(); elems.push({ type: 'line', id: `rule${i}`, from: { x: tb.x, y }, to: { x: tb.x + tb.w, y }, color: T.cardStroke, width: 2, enter: last, solid: false, box: { x: tb.x, y: y - 1, w: tb.w, h: 2 } }) }
+    r.ts.forEach((t) => elems.push(...c.tag(i, c.textElem(t, last))))
+  })
+  return { kind: 'table', elems, dur: duration(s, last), say: s.say }
+}
+
+function quote(s: S<'quote'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m)
+  const q = c.text({ id: 'quote', text: s.text, family: T.serif, weight: 'italic', pref: 64, min: 26, wrapW: G.CW * 0.78 })
+  c.inside(q); c.centerX(q, [G.W / 2])
+  const by = s.by ? c.text({ id: 'by', text: `— ${s.by}`, pref: 36, min: 18, wrapW: G.CW * 0.6, color: T.muted }) : undefined
+  if (by) { c.inside(by); c.centerX(by, [G.W / 2]); c.below(q, by, 28) }
+  anchorColumn(c, undefined, q, by ?? q, 0)
+  c.solve()
+  const qb = c.out(q)
+  const elems: Elem[] = [
+    { type: 'rect', id: 'qbar', box: { x: qb.x - 44, y: qb.y, w: 8, h: qb.h }, fill: T.accent, radius: 4, enter: 0, solid: true },
+    c.textElem(q, 0.15),
+  ]
+  if (by) elems.push(c.textElem(by, 0.7))
+  return { kind: 'quote', elems, dur: duration(s, 0.7), say: s.say }
+}
+
+
+function image(s: S<'image'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m)
+  // No host installed (pure layout in tests or the browser before images load): assume 16:9. A host that cannot
+  // read the file is a real error.
+  const nat = IMAGE_SIZE ? IMAGE_SIZE(s.src) : { w: 16, h: 9 }
+  if (!nat) throw new LayoutError(`line ${s.line} (image): cannot read image "${s.src}"`)
+  const ratio = nat.w / nat.h
+  const title = topTitle(c, 'ititle', s.title, 'center')
+  const img = c.box('img'); c.inside(img); c.centerX(img, [G.W / 2])
+  c.eq([img.w], [[ratio, img.h]]) // aspect preserved exactly
+  c.eq([img.h], [G.H * 0.62], PREF)
+  const cap = s.caption ? c.text({ id: 'icap', text: s.caption, pref: 34, min: 18, wrapW: G.CW * 0.8, color: T.muted }) : undefined
+  if (cap) { c.inside(cap); c.centerX(cap, [G.W / 2]); c.below(img, cap, 24) }
+  anchorColumn(c, title, img, cap ?? img, 40)
+  c.solve()
+  const elems: Elem[] = []
+  if (title) elems.push(c.textElem(title, 0))
+  elems.push(c.imageElem('img', img, s.src, 0.1, 16))
+  if (cap) elems.push(c.textElem(cap, 0.5))
+  return { kind: 'image', elems, dur: duration(s, 0.5), say: s.say }
+}
+
+function chart(s: S<'chart'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), n = s.data.length
+  const title = topTitle(c, 'chtitle', s.title, 'left')
+  const area = c.box('area'); c.inside(area); c.eq([area.x], [M], POS); c.eq([area.x, area.w], [G.W - M], POS)
+  const fmt = (v: number) => (Number.isInteger(v) ? String(v) : String(+v.toFixed(2))) + (s.unit ? (/^[%°]/.test(s.unit) ? s.unit : ` ${s.unit}`) : '')
+  const elems: Elem[] = []
+  if (s.chart === 'pie') {
+    const total = s.data.reduce((a, d) => a + d.value, 0) || 1
+    const pie = c.box('pie'); c.inside(pie); c.eq([pie.w], [pie.h]); c.eq([pie.x], [M + 40], POS); c.eq([pie.h], [G.H * 0.55], PREF)
+    const legend = s.data.map((d, i) => c.text({ id: `leg${i}`, text: `${d.label}  ${Math.round(100 * d.value / total)}%`, pref: 34, min: 18, wrapW: G.CW * 0.45, align: 'left' }))
+    c.tieFs(legend)
+    legend.forEach((t, i) => { c.inside(t); c.rightOf(pie, t, 120, POS); if (i) c.below(legend[i - 1], t, 18) })
+    c.eq([legend[0].y, legend[n - 1].y, legend[n - 1].h], [pie.y, pie.y, pie.h], POS) // legend block centred on the pie
+    anchorColumn(c, title, pie, pie, 40)
+    c.solve()
+    if (title) elems.push(c.textElem(title, 0))
+    const pb = c.out(pie), cx = pb.x + pb.w / 2, cy = pb.y + pb.h / 2, r = pb.w / 2
+    elems.push({ type: 'rect', id: 'pie', box: pb, fill: 'transparent', radius: r, enter: 0.2, solid: true })
+    let a = -Math.PI / 2, last = 0.2
+    s.data.forEach((d, i) => {
+      const a1 = a + 2 * Math.PI * d.value / total; last = 0.3 + i * 0.35
+      elems.push({ type: 'arc', id: `slice${i}`, cx, cy, r: r - 4, a0: a, a1, fill: T.series[i % T.series.length], enter: last, solid: false, item: i, box: pb })
+      const lb = c.out(legend[i]), sw = legend[i].fs.value() * 0.6
+      elems.push({ type: 'rect', id: `sw${i}`, box: { x: lb.x - sw - 16, y: lb.y + (lb.h - sw) / 2, w: sw, h: sw }, fill: T.series[i % T.series.length], radius: 4, enter: last, solid: false, item: i })
+      elems.push(...c.tag(i, c.textElem(legend[i], last)))
+      a = a1
+    })
+    return { kind: 'chart', elems, dur: duration(s, last), say: s.say }
+  }
+  // bar and line share an axis area with labels below and values above
+  const gap = 24, slotW = (G.CW - gap * (n - 1)) / n
+  const labels = s.data.map((d, i) => c.text({ id: `lbl${i}`, text: d.label, pref: 30, min: 16, wrapW: slotW }))
+  const values = s.data.map((d, i) => c.text({ id: `val${i}`, text: fmt(d.value), pref: 30, min: 16, color: T.muted }))
+  c.tieFs(labels); c.tieFs(values)
+  const cols = s.data.map((_, i) => ({ x: c.v(`cx${i}`) }))
+  cols.forEach((col, i) => { c.eq([col.x], [M + slotW / 2 + i * (slotW + gap)]); c.centerX(labels[i], [col.x], TIE); c.centerX(values[i], [col.x], TIE); c.inside(labels[i]); c.inside(values[i]) })
+  for (let i = 1; i < n; i++) c.rightOf(labels[i - 1], labels[i], 8)
+  const plot = c.box('plot'); c.inside(plot); c.eq([plot.x], [M]); c.eq([plot.w], [G.CW])
+  c.ge([plot.h], [220]); c.eq([plot.h], [G.H * 0.5], PREF)
+  labels.forEach((t) => c.below(plot, t, 14))
+  // value strip sits above the plot with room for a point marker (r = 10) plus a gap; the verifier caught a 4 px overlap here once
+  values.forEach((t) => { c.le([t.y, t.h], [plot.y, -22]); c.eq([t.y, t.h], [plot.y, -22], HINT) })
+  const top: BoxV = { x: plot.x, y: values[0].y, w: plot.w, h: c.v('th') }
+  c.eq([top.h], [plot.y, plot.h, [-1, values[0].y]])
+  anchorColumn(c, title, top, labels[0], 30)
+  c.solve()
+  if (title) elems.push(c.textElem(title, 0))
+  const pb = c.out(plot), maxV = s.max ?? Math.max(...s.data.map((d) => Math.abs(d.value)), 1e-9)
+  const axisY = pb.y + pb.h
+  elems.push({ type: 'line', id: 'axis', from: { x: pb.x, y: axisY }, to: { x: pb.x + pb.w, y: axisY }, color: T.cardStroke, width: 3, enter: 0.1, solid: false, box: { x: pb.x, y: axisY - 1, w: pb.w, h: 3 } })
+  let last = 0.1
+  if (s.chart === 'bar') {
+    const barW = slotW * 0.62
+    s.data.forEach((d, i) => {
+      last = 0.3 + i * 0.25
+      const h = pb.h * Math.max(0, Math.min(1, d.value / maxV)), cx = cols[i].x.value()
+      elems.push({ type: 'rect', id: `bar${i}`, box: { x: cx - barW / 2, y: axisY - h, w: barW, h }, fill: T.series[0], radius: 8, enter: last, solid: true, item: i })
+      const vb = c.out(values[i])
+      elems.push(...c.tag(i, { ...c.textElem(values[i], last + 0.15), box: { ...vb, y: Math.max(vb.y, axisY - h - vb.h - 6) } })) // just above its bar, never above the reserved strip
+      elems.push(...c.tag(i, c.textElem(labels[i], last)))
+    })
+  } else {
+    const pts: Pt[] = s.data.map((d, i) => ({ x: cols[i].x.value(), y: axisY - pb.h * Math.max(0, Math.min(1, d.value / maxV)) }))
+    last = 0.3 + (n - 1) * 0.25
+    elems.push({ type: 'path', id: 'line', points: pts, color: T.series[0], width: 6, enter: 0.3, solid: false, box: pb })
+    s.data.forEach((d, i) => {
+      const t = 0.3 + i * 0.25, r = 10
+      elems.push({ type: 'rect', id: `pt${i}`, box: { x: pts[i].x - r, y: pts[i].y - r, w: 2 * r, h: 2 * r }, fill: T.series[0], radius: r, enter: t, solid: true, item: i })
+      const vb = c.out(values[i])
+      elems.push(...c.tag(i, { ...c.textElem(values[i], t + 0.1), box: { ...vb, y: Math.max(vb.y, pts[i].y - r - vb.h - 6) } }))
+      elems.push(...c.tag(i, c.textElem(labels[i], t)))
+    })
+  }
+  return { kind: 'chart', elems, dur: duration(s, last), say: s.say }
+}
+
+function number(s: S<'number'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m)
+  const text = `${s.prefix ?? ''}${s.value.toLocaleString('en-US', { minimumFractionDigits: s.decimals ?? 0, maximumFractionDigits: s.decimals ?? 0 })}${s.suffix ? ' ' + s.suffix : ''}`
+  const big = c.text({ id: 'num', text, weight: 'bold', pref: 200, min: 60, heading: true })
+  c.inside(big); c.centerX(big, [G.W / 2])
+  const lab = s.label ? c.text({ id: 'nlabel', text: s.label, pref: 44, min: 22, wrapW: G.CW * 0.8, color: T.muted }) : undefined
+  if (lab) { c.inside(lab); c.centerX(lab, [G.W / 2]); c.below(big, lab, 24) }
+  anchorColumn(c, undefined, big, lab ?? big, 0)
+  c.solve()
+  const b = c.out(big)
+  const elems: Elem[] = [{ type: 'number', id: 'num', box: b, value: s.value, from: s.from ?? 0, decimals: s.decimals ?? 0, prefix: s.prefix ?? '', suffix: s.suffix ? ' ' + s.suffix : '', size: big.fs.value(), font: big.spec.family!, weight: 'bold', color: T.text, enter: 0, solid: true }]
+  if (lab) elems.push(c.textElem(lab, 0.6))
+  return { kind: 'number', elems, dur: Math.max(duration(s, 0.6), 3.5), say: s.say }
+}
+
+export class LayoutError extends Error {}
+
+const HINTS: Record<Scene['kind'], string> = {
+  title: 'shorten the title or subtitle', compare: 'use fewer rows or shorter cells', flow: 'use fewer nodes or shorter labels (max ~4 nodes with long names)',
+  zoom: 'shorten the note', callout: 'shorten the text', list: 'use fewer or shorter items', equation: 'shorten the expression', timeline: 'use fewer events or shorter labels',
+  image: 'use a smaller caption', chart: 'use fewer or shorter labels', number: 'use a shorter label',
+  steps: 'use fewer or shorter steps', grid: 'use fewer cards or shorter text', code: 'use fewer or shorter lines (split into two code blocks)', table: 'use fewer columns or rows, or shorter cells', quote: 'shorten the quote',
+}
+
+export function layoutAll(scenes: Scene[], m: Measurer, meta: DocMeta = DEFAULT_META): ResolvedScene[] {
+  const size = ASPECTS[meta.aspect]
+  G.W = size.w; G.H = size.h; G.CW = size.w - 2 * M
+  T = THEMES[meta.theme]
+  DOC_SCRIPT = scriptOfLang(meta.lang)
+  const savedIcons = ICONS
+  if (meta.icons === false) ICONS = undefined
+  try { return layoutScenes(scenes, m, meta) } finally { ICONS = savedIcons }
+}
+
+function layoutScenes(scenes: Scene[], m: Measurer, meta: DocMeta): ResolvedScene[] {
+  let lastFlow: FlowScene | undefined
+  return scenes.map((s) => {
+    try {
+      const r = layoutOne(s, lastFlow, (f) => { lastFlow = f }, m)
+      // Background as a (non-solid) element so every target paints the theme without knowing about themes.
+      const bg: RectElem = { type: 'rect', id: 'bg', box: { x: -4 * G.W, y: -4 * G.H, w: 9 * G.W, h: 9 * G.H }, fill: T.bg, radius: 0, enter: -1, solid: false }
+      return { ...r, elems: [bg, ...r.elems], segments: s.segments, size: { w: G.W, h: G.H }, theme: meta.theme, background: meta.background ?? 'soft' }
+    }
+    catch (e) {
+      if (e instanceof Error && /unsatisfiable/.test(e.message))
+        throw new LayoutError(`line ${s.line} (${s.kind}): content cannot fit on screen even at minimum font size; ${HINTS[s.kind]}`)
+      throw e
+    }
+  })
+}
+
+function layoutOne(s: Scene, lastFlow: FlowScene | undefined, setFlow: (f: FlowScene) => void, m: Measurer): ResolvedScene {
+  {
+    switch (s.kind) {
+      case 'title': return title(s, m)
+      case 'compare': return compare(s, m)
+      case 'flow': setFlow(s); return flow(s, m)
+      case 'zoom': return zoom(s, lastFlow, m)
+      case 'callout': return callout(s, m)
+      case 'list': return list(s, m)
+      case 'equation': return equation(s, m)
+      case 'timeline': return timeline(s, m)
+      case 'steps': return steps(s, m)
+      case 'grid': return grid(s, m)
+      case 'code': return code(s, m)
+      case 'table': return table(s, m)
+      case 'quote': return quote(s, m)
+      case 'image': return image(s, m)
+      case 'chart': return chart(s, m)
+      case 'number': return number(s, m)
+    }
+  }
+}

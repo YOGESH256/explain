@@ -1,0 +1,48 @@
+{
+  "name": "explain",
+  "version": "1.0.0",
+  "main": "src/cli/index.ts",
+  "scripts": {
+    "test": "node --import tsx --test tests/*.test.ts",
+    "explain": "tsx src/cli/index.ts",
+    "check": "tsc --noEmit && npm test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "description": "",
+  "type": "module",
+  "dependencies": {
+    "@lume/kiwi": "^0.4.4",
+    "ajv": "^8.20.0",
+    "lucide-static": "^1.45.0",
+    "pptxgenjs": "^4.0.1",
+    "skia-canvas": "^3.0.8",
+    "tsx": "^4.23.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.2",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.63.0",
+    "typescript": "^7.0.2"
+  },
+  "bin": {
+    "explain": "bin/explain.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "docs/explain.schema.json",
+    "docs/DSL.md",
+    "docs/CLI.md",
+    "README.md",
+    "LICENSE",
+    "tts/pyproject.toml",
+    "tts/uv.lock",
+    "tts/explain_tts",
+    "tts/.python-version"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

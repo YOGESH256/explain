@@ -1,0 +1,45 @@
+# Hostile input: long labels, many nodes, crowded timeline, long list. Layout must still be clean.
+title: A deliberately very long title that would normally run off the right edge of a 1920 pixel wide frame
+  sub: And an equally long subtitle that also needs wrapping so that nothing overlaps and nothing leaves the safe area of the frame
+
+flow: Mobile Client -> Load Balancer -> Authentication Service -> Business Logic Service -> PostgreSQL Primary
+  title: Five nodes with long names must shrink to fit
+
+zoom: Authentication Service
+  note: Even inside a zoom the note must stay inside the visible viewport and below the node, never over the arrows, and it can be quite long
+
+compare: Monolith with a long header | Microservices with an even longer header
+  - One deployable unit that is simple to run locally and to reason about | Dozens of deployable units each with its own pipeline, monitoring, and on-call rotation
+  - Shared database schema | Database per service
+  - Scaling is coarse grained | Scaling is fine grained
+  - A | B
+  - Cheap to start | Expensive to start
+  - Hard to keep modular at scale | Modular by force
+
+timeline: Crowded timeline
+  - 1991 | Linux kernel first released to the public
+  - 1993 | Debian founded
+  - 1994 | Red Hat founded
+  - 1995 | Java and JavaScript both appear
+  - 1996 | Ubuntu is not yet born
+  - 2004 | Ubuntu first release
+  - 2013 | Docker released
+  - 2014 | Kubernetes announced
+
+equation: throughput = min(cpu_capacity, memory_capacity, network_capacity) × utilisation_factor − overhead
+
+list: Twelve items that cannot possibly fit at the preferred size
+  - Item one with a reasonably long sentence so that it uses most of the width
+  - Item two
+  - Item three
+  - Item four
+  - Item five
+  - Item six
+  - Item seven
+  - Item eight
+  - Item nine
+  - Item ten
+  - Item eleven
+  - Item twelve is the last one and it is also long enough to wrap onto a second line
+
+callout: Short.

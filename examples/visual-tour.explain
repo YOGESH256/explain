@@ -1,0 +1,58 @@
+# Tour of the visual blocks: icons on nodes and cards, image, three charts, a count-up number, a dotted background.
+background: dots
+
+title: Where your electricity comes from
+  sub: One evening in one city
+  say: Where does the electricity in your home come from on an ordinary evening? Follow the wire.
+
+flow: Power plant -> Grid -> Transformer -> Your home
+  title: Icons are picked from the words, or set with @name
+  say: Power leaves the plant, travels the grid, drops voltage at a transformer, and arrives at your home.
+  - Power plant :: It starts at a power plant, often gas or coal.
+  - Grid :: High-voltage lines carry it across the country.
+  - Transformer :: A transformer near you steps the voltage down.
+  - Your home :: And it reaches your sockets.
+
+image: assets/night-sky.png
+  title: The evening peak
+  caption: Demand peaks when lights and kitchens switch on together.
+  say: Demand peaks in the evening, when lights and kitchens switch on at the same time.
+
+chart: bar
+  title: Demand through the day (GW)
+  unit: GW
+  say: Demand through the day, in gigawatts.
+  - 6am | 22 :: At six in the morning, demand is low.
+  - 9am | 31 :: It climbs as offices open.
+  - noon | 34 :: Plateaus around noon.
+  - 6pm | 41 :: And peaks at six in the evening.
+  - midnight | 24 :: Then falls back overnight.
+
+chart: pie
+  title: Where the power came from
+  say: Here is the mix that night.
+  - Gas | 38 :: Gas made 38 percent.
+  - Wind | 27 :: Wind made 27.
+  - Solar | 12 :: Solar, 12.
+  - Nuclear | 15 :: Nuclear, 15.
+  - Coal | 8 :: And coal, 8.
+
+chart: line
+  title: Wind share by year (%)
+  unit: %
+  say: Wind's share has been climbing for a decade.
+  - 2015 | 9
+  - 2018 | 14
+  - 2021 | 21
+  - 2024 | 27
+
+number: 8,760 hours
+  label: A year of keeping the lights on, every single hour
+  say: Eight thousand seven hundred and sixty hours. That is a year of keeping the lights on.
+
+grid: Four ways to cut your bill
+  say: Four ways to cut your bill.
+  - Light | Switch to LED bulbs :: Switch to LED bulbs.
+  - Heat | Lower the thermostat by one degree :: Lower the thermostat by one degree.
+  - Time | Run the dishwasher after the peak :: Run heavy appliances after the evening peak.
+  - Solar | Panels pay back in about eight years :: And if you can, panels pay back in about eight years.

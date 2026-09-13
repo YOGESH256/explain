@@ -1,0 +1,45 @@
+# Tour of the structural blocks added in workstream A.
+
+title: Five more blocks
+  sub: steps, grid, code, table, quote
+  say: Five more building blocks, each laid out by the solver.
+
+steps: How a request is served
+  - DNS lookup | The browser turns the host name into an IP address
+  - TCP and TLS handshake | Three packets to connect, a few more to encrypt
+  - HTTP request | Method, path, headers, optional body
+  - Response | Status code, headers, body streamed back
+  say: A request goes through four steps: lookup, handshake, request, response.
+
+grid: Four pillars of observability
+  - Logs | Timestamped events, cheap to emit, expensive to search
+  - Metrics | Numbers over time, cheap to store, easy to alert on
+  - Traces | One request across many services
+  - Profiles | Where the CPU and memory actually go
+  say: Logs, metrics, traces and profiles each answer a different question.
+
+code: Binary search
+  lang: python
+  highlight: 4-6
+  - def search(xs, target):
+  -     lo, hi = 0, len(xs) - 1
+  -     while lo <= hi:
+  -         mid = (lo + hi) // 2      # never overflows in Python
+  -         if xs[mid] == target:
+  -             return mid
+  -         if xs[mid] < target: lo = mid + 1
+  -         else: hi = mid - 1
+  -     return -1
+  say: Binary search halves the range every step. The highlighted lines are the comparison.
+
+table: Time complexity
+  - Structure | Lookup | Insert | Notes
+  - Array | O(1) by index | O(n) | Contiguous memory
+  - Hash map | O(1) average | O(1) average | Worst case O(n) on collisions
+  - Balanced tree | O(log n) | O(log n) | Keeps keys sorted
+  - Linked list | O(n) | O(1) at head | Cheap splices
+  say: Arrays index in constant time, hash maps average constant time, trees pay log n but stay sorted.
+
+quote: Premature optimization is the root of all evil.
+  by: Donald Knuth
+  say: As Knuth said, premature optimization is the root of all evil.

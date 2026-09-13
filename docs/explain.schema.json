@@ -1,0 +1,678 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://explain.dev/schema/document.json",
+  "title": "explain document",
+  "description": "AST of a .explain file: header metadata plus one scene per block. Used by the local LLM generator (workstream F) for constrained decoding.",
+  "type": "object",
+  "required": [
+    "meta",
+    "scenes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "theme",
+        "aspect"
+      ],
+      "properties": {
+        "theme": {
+          "enum": [
+            "dark",
+            "light"
+          ]
+        },
+        "aspect": {
+          "enum": [
+            "16:9",
+            "9:16",
+            "1:1"
+          ]
+        },
+        "lang": {
+          "type": "string"
+        },
+        "voice": {
+          "type": "string"
+        },
+        "font": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_]\\w*\\s*=\\s*-?[\\d.]+\\s*\\[\\s*-?[\\d.]+\\s*\\.\\.\\s*-?[\\d.]+\\s*\\](\\s*step\\s+[\\d.]+)?$"
+          },
+          "description": "Explorable-mode sliders; `{name}` tokens in the text are substituted."
+        },
+        "background": {
+          "enum": [
+            "plain",
+            "soft",
+            "grid",
+            "dots"
+          ]
+        },
+        "icons": {
+          "type": "boolean"
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {
+        "$ref": "#/$defs/scene"
+      }
+    }
+  },
+  "$defs": {
+    "base": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "say": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Narration for this scene, 1 to 3 sentences."
+        },
+        "dur": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "pair": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 420
+        }
+      }
+    },
+    "scene": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "title"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "sub": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "flow"
+                },
+                "nodes": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 6,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "nodeSay": {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": "Optional spoken sentence per node, parallel to nodes; the node is highlighted while it plays."
+                }
+              },
+              "required": [
+                "kind",
+                "nodes"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "zoom"
+                },
+                "target": {
+                  "type": "string",
+                  "description": "Must equal one node of the immediately preceding flow."
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "kind",
+                "target"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "compare"
+                },
+                "left": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "right": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "rows": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 420
+                    }
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "left",
+                "right",
+                "rows"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "callout"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "list"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 420
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "title",
+                "items"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "equation"
+                },
+                "expr": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "caption": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "kind",
+                "expr"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "timeline"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "events": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "when",
+                      "label"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "when": {
+                        "type": "string",
+                        "maxLength": 20
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 320
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "events"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "steps"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "$ref": "#/$defs/pair"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "items"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "grid"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "cards": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 6,
+                  "items": {
+                    "$ref": "#/$defs/pair"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "cards"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "code"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "lang": {
+                  "type": "string"
+                },
+                "lines": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 18,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 90
+                  }
+                },
+                "highlight": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "lines",
+                "highlight"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "table"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "header": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "rows": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 7,
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 320
+                    }
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "header",
+                "rows"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "quote"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                "by": {
+                  "type": "string",
+                  "maxLength": 60
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "chart"
+                },
+                "chart": {
+                  "enum": [
+                    "bar",
+                    "line",
+                    "pie"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "max": {
+                  "type": "number"
+                },
+                "data": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "label",
+                      "value"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "maxLength": 24
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "chart",
+                "data"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "number"
+                },
+                "value": {
+                  "type": "number"
+                },
+                "from": {
+                  "type": "number"
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 4
+                },
+                "suffix": {
+                  "type": "string",
+                  "maxLength": 24
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "decimals": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "image"
+                },
+                "src": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "caption": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "kind",
+                "src"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

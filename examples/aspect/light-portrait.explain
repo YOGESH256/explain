@@ -1,0 +1,15 @@
+# Header lines come before the first block. Portrait, light theme.
+# Lives in a subfolder until targets read scene.size (see docs/requests/a.md).
+theme: light
+aspect: 9:16
+
+title: Vertical video
+  sub: Same file, phone shaped
+
+steps: Three things
+  - One | First thing
+  - Two | Second thing
+  - Three | Third thing
+
+quote: Less, but better.
+  by: Dieter Rams
