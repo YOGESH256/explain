@@ -16,6 +16,7 @@
     "@lume/kiwi": "^0.4.4",
     "ajv": "^8.20.0",
     "lucide-static": "^1.45.0",
+    "mathjax-full": "^3.2.1",
     "pptxgenjs": "^4.0.1",
     "skia-canvas": "^3.0.8",
     "tsx": "^4.23.13"

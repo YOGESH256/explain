@@ -1,6 +1,7 @@
 // Caption cue timing. Pure: no Node imports (the web player bundles this for its captions overlay).
 import type { ResolvedScene } from '../core/types.js'
 import { FADE } from '../core/draw.js'
+import { timeline } from '../core/timeline.js'
 
 export interface Cue { start: number; end: number; text: string; scene: number }
 
@@ -31,8 +32,9 @@ export function chunkText(text: string): string[] {
 /** One or more cues per scene, timed from scene start + fade to the end of its clip (or scene end). */
 export function cues(scenes: ResolvedScene[]): Cue[] {
   const out: Cue[] = []
-  let t = 0
+  const starts = timeline(scenes).map((e) => e.start)
   scenes.forEach((s, si) => {
+    const t = starts[si]
     if (s.audio?.cues?.length) {
       // Exact per-segment timing from the concatenated clip.
       for (const c of s.audio.cues) {
@@ -54,7 +56,6 @@ export function cues(scenes: ResolvedScene[]): Cue[] {
         at += len
       })
     }
-    t += s.dur
   })
   return out
 }

@@ -26,5 +26,8 @@ function slide(s: Scene): string {
     case 'image': return `${s.title ? `## ${s.title}\n\n` : ''}![${s.caption ?? ''}](${s.src})\n${s.caption ? `\n*${s.caption}*\n` : ''}`
     case 'chart': return `${s.title ? `## ${s.title}\n\n` : ''}| ${s.data.map((d) => esc(d.label)).join(' | ')} |\n|${s.data.map(() => '---').join('|')}|\n| ${s.data.map((d) => d.value).join(' | ')} |\n`
     case 'number': return `# ${s.prefix ?? ''}${s.value}${s.suffix ? ' ' + s.suffix : ''}\n${s.label ? `\n${s.label}\n` : ''}`
+    case 'beat': return `# ${s.text}\n`
+    case 'tree': return `${s.title ? `## ${s.title}\n\n` : ''}${s.nodes.map((n) => `${'  '.repeat(n.depth)}- ${n.label}`).join('\n')}\n`
+    case 'cells': return `${s.title ? `## ${s.title}\n\n` : ''}| ${s.values.map(esc).join(' | ')} |\n|${s.values.map(() => '---').join('|')}|\n`
   }
 }

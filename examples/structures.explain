@@ -1,0 +1,43 @@
+# Structure blocks: TeX equation, tree, cells (array and stack), in the chalk style.
+style: chalk
+
+title: How a hash map finds things
+  sub: Structures, drawn by the solver
+  say: How does a hash map find a value in constant time? Three pictures.
+
+equation: h(k) = k \bmod m
+  caption: The hash function maps a key to a bucket index, 0 to m minus 1.
+  say: A hash function maps the key to a bucket index.
+
+cells: array
+  title: Eight buckets, key 42 lands in bucket 2
+  highlight: 3
+  say: With eight buckets, key 42 lands in bucket two.
+  - ∅
+  - ∅
+  - 42
+  - ∅
+  - 17
+  - ∅
+  - ∅
+  - 9
+
+cells: stack
+  title: A chain when two keys collide
+  index: off
+  say: When two keys collide, the bucket holds a small chain.
+  - 42 → "apple"
+  - 18 → "pear"
+
+tree: Where the time goes
+  say: Where the time goes, top down.
+  - Lookup
+    - Hash the key :: Hashing is constant time.
+    - Find the bucket :: Indexing the array is constant time.
+    - Walk the chain :: Walking the chain is usually one step.
+      - Compare keys
+      - Return value
+
+equation: \mathbb{E}[\text{probes}] = 1 + \frac{n}{m}
+  caption: Expected probes grow with the load factor n over m; resize before it passes 0.75.
+  say: Expected probes grow with the load factor, so the map resizes before it gets crowded.

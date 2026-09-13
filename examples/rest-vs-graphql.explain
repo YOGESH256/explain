@@ -31,7 +31,7 @@ timeline: How we got here
   - 2018 | GraphQL Foundation formed
   say: REST was described in 2000. Facebook built GraphQL internally in 2012, open-sourced it in 2015, and handed it to a foundation in 2018.
 
-equation: cost = round_trips × latency + bytes / bandwidth
+equation: \text{cost} = \text{round trips} \times \text{latency} + \frac{\text{bytes}}{\text{bandwidth}}
   caption: GraphQL cuts round trips; REST cuts bytes per request when caching works.
   say: Page load cost is round trips times latency plus bytes over bandwidth. GraphQL attacks the first term, cached REST the second.
 

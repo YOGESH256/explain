@@ -1,0 +1,61 @@
+# Showcase 2: a short film. A single packet's journey, told as a story. Neon style, morph transitions carry the
+# same boxes from scene to scene, beats for rhythm, a zoom, a tree, and a pause or two.
+style: neon
+transitions: morph
+voice: kokoro:af_heart
+
+beat: The last packet
+  transition: cut
+  say: The last packet.
+
+title: 23:59:58
+  sub: Two seconds before the sale ends
+  transition: pan
+  say: Eleven fifty nine and fifty eight seconds ... two seconds before the sale ends, someone presses buy.
+
+flow: Phone -> Router -> ISP -> Datacenter
+  title: A packet leaves home
+  say: A packet leaves the phone.
+  - Phone :: It is born in a phone in a kitchen.
+  - Router :: Hops to the router under the TV.
+  - ISP :: Rides the ISP's fibre out of town.
+  - Datacenter :: And arrives at a datacenter it will never see.
+
+zoom: Router
+  note: 4 milliseconds spent waiting behind a video call.
+  say: At the router it waits four milliseconds behind a video call. ... Four milliseconds it does not have.
+
+flow: Phone -> Router -> ISP -> Datacenter -> Load balancer -> Server
+  title: Inside the building
+  say: Inside the building there are two more doors.
+  - Load balancer :: A load balancer picks a healthy server.
+  - Server :: And the server opens the packet.
+
+tree: What the server must do
+  say: The server has three jobs, and one of them has three more.
+  - Checkout
+    - Check stock :: Check that one is left.
+    - Charge card :: Charge the card.
+    - Write order :: Write the order down.
+      - Lock row
+      - Insert
+      - Commit
+
+number: 1 left
+  transition: pan
+  label: in stock, and two carts are racing for it
+  say: One left in stock ... and two carts are racing for it.
+
+flow: Phone -> Router -> ISP -> Datacenter -> Load balancer -> Server
+  title: The reply
+  say: The row locks. The card clears. The order commits. And a reply packet turns around.
+  - Server :: The reply is born on the server.
+  - Phone :: And lands on the phone.
+
+beat: 23:59:59.7
+  transition: pan
+  say: Eleven fifty nine, fifty nine, point seven.
+
+callout: 300 milliseconds to spare. The other cart got "sold out". Same building, same second, one row lock apart.
+  title: The end
+  say: Three hundred milliseconds to spare. The other cart got sold out. Same building, same second, one row lock apart.

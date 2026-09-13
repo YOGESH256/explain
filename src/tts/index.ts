@@ -103,16 +103,17 @@ export async function narrate(scenes: ResolvedScene[], dir: string, engine: TtsE
     const file = path.join(dir, `${n}.${ext}`)
     if (s.segments && s.segments.length > 1) {
       // One clip per spoken unit, then concatenated with a short gap: the cue times are exact, no alignment model needed.
-      const parts: string[] = [], cues: NonNullable<ResolvedScene['audio']>['cues'] = []
+      const parts: string[] = [], cues: NonNullable<ResolvedScene['audio']>['cues'] = [], gaps: number[] = s.segments.map(() => GAP)
       let at = 0
       for (let k = 0; k < s.segments.length; k++) {
         const seg = s.segments[k], f = path.join(dir, `${n}-${k + 1}.${ext}`)
         await synthCached(engine, seg.text, f, stats)
         const d = await audioDuration(f)
+        if (seg.pauseBefore && k) { at += seg.pauseBefore; gaps[k - 1] = GAP + seg.pauseBefore }
         cues.push({ item: seg.item, start: at, end: at + d, text: seg.text })
         parts.push(f); at += d + GAP
       }
-      await concatWithGaps(parts, file, GAP)
+      await concatWithGaps(parts, file, gaps)
       const dur = await audioDuration(file)
       s.audio = { file, dur, cues }
       syncToCues(s)
@@ -129,10 +130,11 @@ export async function narrate(scenes: ResolvedScene[], dir: string, engine: TtsE
 }
 
 const GAP = 0.35
-/** Concatenate clips with `gap` seconds of silence between them (wav output, 24 kHz mono). */
-async function concatWithGaps(parts: string[], out: string, gap: number) {
+/** Concatenate clips with silence after each (gaps[i] seconds after clip i; wav output, 24 kHz mono). */
+async function concatWithGaps(parts: string[], out: string, gaps: number[] | number) {
   const inputs = parts.flatMap((p) => ['-i', p])
-  const chain = parts.map((_, i) => `[${i}:a]aresample=24000,aformat=channel_layouts=mono,apad=pad_dur=${gap}[a${i}]`).join(';')
+  const g = (i: number) => (typeof gaps === 'number' ? gaps : gaps[i] ?? GAP)
+  const chain = parts.map((_, i) => `[${i}:a]aresample=24000,aformat=channel_layouts=mono,apad=pad_dur=${g(i)}[a${i}]`).join(';')
   const concat = parts.map((_, i) => `[a${i}]`).join('') + `concat=n=${parts.length}:v=0:a=1[out]`
   await run('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', `${chain};${concat}`, '-map', '[out]', out])
 }

@@ -4,7 +4,8 @@ import { deflate } from 'node:zlib'
 import { Canvas } from 'skia-canvas'
 import type { ResolvedScene } from '../core/types.js'
 import { W, H } from '../core/types.js'
-import { drawScene, sceneAlpha, cameraAt, progress, FADE } from '../core/draw.js'
+import { drawScene, drawMotion, sceneAlpha, cameraAt, progress, FADE, type MotionPath } from '../core/draw.js'
+import { timeline } from '../core/timeline.js'
 import { checkFrame } from '../core/verify.js'
 const run = promisify(execFile)
 const compress = promisify(deflate)
@@ -71,7 +72,7 @@ export function createVideoFrameRenderer(preview = false, format: 'raw' | 'png' 
     if (output.height !== smallSize.h) output.height = smallSize.h
     // Discard Skia's display list; an opaque fill alone retains all previous drawing commands.
     ctx.reset()
-    drawScene(ctx, scene, t, sceneAlpha(t, scene.dur))
+    drawScene(ctx, scene, t, sceneAlpha(t, scene.dur, (scene as any).__fadeIn ?? true, !scene.transition))
     if (preview) {
       const small = output.getContext('2d')
       small.reset()
@@ -86,7 +87,7 @@ export function createVideoFrameRenderer(preview = false, format: 'raw' | 'png' 
 /** Every time-dependent input consumed by drawScene; used only within one immutable scene. */
 function frameKey(scene: ResolvedScene, t: number) {
   const focused = scene.elems.find(e => e.focus && t >= e.focus[0] && t < e.focus[1])?.item ?? -1
-  return JSON.stringify([sceneAlpha(t, scene.dur), cameraAt(scene, t), focused, scene.elems.map(e => progress(e, t))])
+  return JSON.stringify([sceneAlpha(t, scene.dur, (scene as any).__fadeIn ?? true, !scene.transition), cameraAt(scene, t), focused, scene.elems.map(e => progress(e, t))])
 }
 
 export async function renderVideo(
@@ -124,7 +125,7 @@ export async function renderVideo(
     done.then(() => { throw new Error('ffmpeg closed before all frames were written') }),
   ])
   const report: Report = { frames: 0, seconds: 0, violations: [], width, height, elapsedSeconds: 0, rasterizedFrames: 0 }
-  const total = scenes.reduce((sum, s) => sum + Math.round(s.dur * fps), 0)
+  const total = scenes.reduce((sum, s) => sum + Math.round(s.dur * fps) + (s.transition ? Math.round(s.transition.duration * fps) : 0), 0)
   const started = performance.now()
   let lastLog = started
   const update = (finished = false) => {
@@ -136,8 +137,10 @@ export async function renderVideo(
   }
   let pending: Promise<Buffer[]> | undefined
   try {
+    const tl = timeline(scenes)
     for (let si = 0; si < scenes.length; si++) {
       const scene = scenes[si], n = Math.round(scene.dur * fps)
+      ;(scene as any).__fadeIn = tl[si].fadeIn
       log(`scene ${si + 1}/${scenes.length} ${scene.kind} (${scene.dur.toFixed(1)}s), ${width}x${height}`)
       let cachedKey = '', cached: Promise<Buffer> | undefined
       const batch = (start: number) => {
@@ -169,6 +172,16 @@ export async function renderVideo(
         }
       }
       report.seconds += scene.dur
+      // Transition into the next scene: certified motion frames, drawn by the same painter the checker used.
+      const tr = tl[si].transition
+      if (tr) {
+        const plan = scene.transition!.plan as MotionPath, m = Math.round(tr.scene.transition!.duration * fps)
+        for (let f = 0; f < m; f++) {
+          const buf = await transitionFrame(plan, f / fps, preview, scenes[si])
+          await write(buf); report.frames++; report.rasterizedFrames++; update()
+        }
+        report.seconds += tr.scene.transition!.duration
+      }
     }
     ff.stdin.end()
     await done
@@ -187,11 +200,27 @@ export async function renderVideo(
 export async function muxAudio(scenes: ResolvedScene[], silent: string, out: string) {
   const clips: { file: string; at: number }[] = []
   let t = 0
-  for (const s of scenes) { if (s.audio) clips.push({ file: s.audio.file, at: t + FADE }); t += s.dur }
+  for (const e of timeline(scenes)) { const s = e.scene; if (s.audio) clips.push({ file: s.audio.file, at: e.start + FADE }); t = e.transition?.end ?? e.end }
   if (!clips.length) { await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', out]); return }
   const inputs = clips.flatMap((c) => ['-i', c.file])
   const delayed = clips.map((c, i) => `[${i + 1}:a]aresample=48000,adelay=${Math.round(c.at * 1000)}|${Math.round(c.at * 1000)}[a${i}]`).join(';')
   const mix = clips.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${clips.length}:normalize=0,apad[aout]`
   await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, ...inputs, '-filter_complex', `${delayed};${mix}`,
     '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', out])
+}
+
+/** One transition frame as PNG, rasterized like scene frames (CPU, same size rules). */
+async function transitionFrame(plan: MotionPath, t: number, preview: boolean, scene: ResolvedScene): Promise<Buffer> {
+  const { w, h } = scene.size ?? { w: W, h: H }
+  const world = new Canvas(w, h); world.gpu = false
+  const ctx = world.getContext('2d')
+  drawMotion(ctx, { ...plan, paint: { theme: scene.theme, background: scene.background, palette: scene.palette } }, t)
+  let out = world
+  if (preview) {
+    const pw = w >= h ? 1280 : Math.round(720 * w / h), ph = w >= h ? Math.round(1280 * h / w) : 1280
+    const small = new Canvas(pw & ~1, ph & ~1); small.gpu = false
+    small.getContext('2d').drawCanvas(world, 0, 0, small.width, small.height); out = small
+  }
+  const raw = await out.toBuffer('raw')
+  return fastPng(raw, out.width, out.height)
 }

@@ -34,7 +34,7 @@ export function cameraAt(s: ResolvedScene, t: number): Camera {
 }
 
 /** Scene alpha with fade in/out at the edges. Scenes never overlap in time. */
-export function sceneAlpha(t: number, dur: number) { return clamp01(Math.min(t / FADE, (dur - t) / FADE)) }
+export function sceneAlpha(t: number, dur: number, fadeIn = true, fadeOut = true) { return clamp01(Math.min(fadeIn ? t / FADE : 1, fadeOut ? (dur - t) / FADE : 1)) }
 
 /** Screen-space rect of an element box after entrance scale and camera. */
 export function toScreen(box: Box, p: number, cam: Camera, size = { w: W, h: H }): Box {
@@ -141,8 +141,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, s: ResolvedScene, t: nu
 }
 
 /** Theme background: flat, soft radial gradient, faint grid or dots. Paint only, never geometry. */
-function paintBackground(ctx: CanvasRenderingContext2D, s: ResolvedScene, w: number, h: number) {
-  const theme = s.theme === 'light' ? THEMES.light : THEMES.dark
+export function paintBackground(ctx: CanvasRenderingContext2D, s: Pick<ResolvedScene, 'theme' | 'background' | 'palette'>, w: number, h: number) {
+  const theme = s.palette ?? (s.theme === 'light' ? THEMES.light : THEMES.dark)
   ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, w, h)
   const kind = s.background ?? 'plain'
   if (kind === 'plain') return
@@ -178,6 +178,8 @@ export interface MotionPath {
   size: { w: number; h: number }
   background: string
   keyframes: MotionKeyframe[]
+  /** optional themed background (additive): when set, drawMotion paints it like drawScene does */
+  paint?: { theme?: ResolvedScene['theme']; background?: ResolvedScene['background']; palette?: ResolvedScene['palette'] }
 }
 const mix = (a: number, b: number, u: number) => a + (b - a) * u
 
@@ -231,7 +233,8 @@ export function motionAt(path: MotionPath, t: number): MotionItem[] {
 
 export function drawMotion(ctx: CanvasRenderingContext2D, path: MotionPath, t: number) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1
-  ctx.fillStyle = path.background; ctx.fillRect(0, 0, path.size.w, path.size.h)
+  if (path.paint) paintBackground(ctx, path.paint, path.size.w, path.size.h)
+  else { ctx.fillStyle = path.background; ctx.fillRect(0, 0, path.size.w, path.size.h) }
   for (const item of motionAt(path, t)) {
     if (item.opacity <= 0) continue
     ctx.save(); ctx.globalAlpha = item.opacity

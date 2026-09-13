@@ -58,6 +58,21 @@
         },
         "icons": {
           "type": "boolean"
+        },
+        "transitions": {
+          "enum": [
+            "cut",
+            "morph",
+            "pan"
+          ]
+        },
+        "style": {
+          "enum": [
+            "chalk",
+            "paper",
+            "neon",
+            "kids"
+          ]
         }
       }
     },
@@ -85,6 +100,28 @@
         "dur": {
           "type": "number",
           "minimum": 0
+        },
+        "transition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "cut",
+                "morph",
+                "pan"
+              ]
+            },
+            "duration": {
+              "type": "number",
+              "minimum": 0.2,
+              "maximum": 4
+            }
+          },
+          "description": "How to arrive from the previous scene. morph keeps same-text elements on screen; pan slides the board."
         }
       }
     },
@@ -312,7 +349,8 @@
                 },
                 "expr": {
                   "type": "string",
-                  "maxLength": 120
+                  "maxLength": 120,
+                  "description": "TeX (MathJax): \\frac{a}{b}, \\sum_{i=1}^n, \\text{words}. Keep it to one line."
                 },
                 "caption": {
                   "type": "string",
@@ -668,6 +706,124 @@
               "required": [
                 "kind",
                 "src"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "beat"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "tree"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "nodes": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 16,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "label",
+                      "depth"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "maxLength": 30
+                      },
+                      "depth": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "nodes"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "cells"
+                },
+                "layout": {
+                  "enum": [
+                    "array",
+                    "stack"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "values": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 16
+                  }
+                },
+                "highlight": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "indexed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "layout",
+                "values",
+                "highlight",
+                "indexed"
               ]
             }
           ]

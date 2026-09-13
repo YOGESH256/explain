@@ -26,7 +26,7 @@ timeline: Crowded timeline
   - 2013 | Docker released
   - 2014 | Kubernetes announced
 
-equation: throughput = min(cpu_capacity, memory_capacity, network_capacity) × utilisation_factor − overhead
+equation: \text{throughput} = \min(c_{\text{cpu}}, c_{\text{mem}}, c_{\text{net}}) \cdot u - \text{overhead}
 
 list: Twelve items that cannot possibly fit at the preferred size
   - Item one with a reasonably long sentence so that it uses most of the width

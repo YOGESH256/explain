@@ -1,0 +1,57 @@
+# Showcase 1: corporate quarterly update. Paper style, pans between sections, charts, numbers, a synced table.
+style: paper
+transitions: pan
+voice: kokoro:bm_george
+
+title: Q3 in review
+  sub: Northwind Logistics, all hands
+  say: Welcome to the third quarter review. Fifteen minutes of what happened, what worked, and what changes next.
+
+number: 18.4 % growth
+  label: revenue, quarter on quarter
+  say: Revenue grew eighteen point four percent quarter on quarter, our best quarter in three years.
+
+chart: bar
+  title: Revenue by quarter (€M)
+  unit: M
+  say: Here is the run rate.
+  - Q4 | 42 :: Last year ended at forty two million.
+  - Q1 | 45 :: Q1 nudged up to forty five.
+  - Q2 | 49 :: Q2 reached forty nine.
+  - Q3 | 58 :: And Q3 jumped to fifty eight.
+
+chart: pie
+  title: Where Q3 revenue came from
+  say: Three segments carried the quarter.
+  - Enterprise | 52 :: Enterprise, just over half.
+  - Mid-market | 31 :: Mid-market, almost a third.
+  - Self-serve | 17 :: And self-serve, the fastest growing at seventeen percent.
+
+grid: What worked
+  say: Four things worked.
+  - Sales | New enterprise playbook, 11 logos closed :: The new enterprise playbook closed eleven logos.
+  - Product | Route optimiser shipped, 9% fewer empty miles :: The route optimiser shipped and cut empty miles by nine percent.
+  - Support | Median first response under two hours :: Support brought median first response under two hours.
+  - Finance | Cash collection cycle down to 38 days :: And finance cut the cash collection cycle to thirty eight days.
+
+table: Targets versus actuals
+  say: Against the targets we set in June.
+  - Metric | Target | Actual | Status
+  - Revenue | €55M | €58M | ahead :: Revenue came in three million ahead.
+  - Gross margin | 41% | 43% | ahead :: Gross margin, two points ahead.
+  - Net new customers | 120 | 104 | behind :: Net new customers fell short by sixteen.
+  - Churn | 2.0% | 1.6% | ahead :: And churn is at one point six, better than target.
+
+callout: Net new customers missed because onboarding capacity capped at 35 a month. Two onboarding hires start in October.
+  title: The one miss
+  say: The one miss, net new customers, comes down to onboarding capacity. Two hires start in October.
+
+timeline: Next two quarters
+  say: Looking ahead.
+  - Oct | Onboarding team doubles :: October, the onboarding team doubles.
+  - Nov | EU warehouse goes live :: November, the EU warehouse goes live.
+  - Jan | Pricing v2 rollout :: January, pricing version two rolls out.
+  - Mar | Series B close :: And March, we close the Series B.
+
+beat: Thank you
+  say: Thank you ... questions in the thread.

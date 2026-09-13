@@ -151,21 +151,21 @@ and the OpenMontage read (agent-first distribution, style playbooks; AGPL, so id
 ### J. Continuity and motion in authoring  — owns `src/core/verify.ts`, `src/core/draw.ts`, `src/core/sync.ts`, `docs/MOTION.md`; DSL syntax with A
 Decision: same node text in consecutive `flow`/`zoom`/`steps` scenes = same element. `transition: morph` on a scene
 opts in. No safe visible route → fade, relocate hidden, reveal, and `check` warns.
-- [ ] Wire `planSceneMorph` into the normal timeline (video + web), narration offsets defined once
-- [ ] Wide-canvas camera: scenes placed on one board, camera pans/zooms between them (similarity transform, so safe)
+- [x] Wire `planSceneMorph` into the normal timeline (video + web), narration offsets defined once (`src/core/timeline.ts`, `src/core/transitions.ts`; `transition: morph|pan` in the DSL)
+- [x] Wide-canvas camera: `transition: pan` slides the board between scenes (rigid common translation, safe by construction). Free 2-D board placement: open
 - [ ] Transition library with a one-line safety argument each: arrow draw-on, code typewriter, number count-up, wipe, slide-in from an empty lane
-- [ ] `beat:` block (one word or number full screen), pause marks in narration (`...`)
-- [ ] Verification report: `report.html` per build with frames checked, collisions (0), motion certificates
+- [x] `beat:` block (one word or number full screen), pause marks in narration (`...`)
+- [x] Verification report: `report.html` per build with frames checked, collisions (0), motion certificates
 Acceptance: morph example at 60 fps, 0 violations; report ships with every build.
 
 ### K. Visual richness  — owns `src/core/layout.ts` new blocks, `src/core/draw.ts` painters, `examples/`
 - [x] `image:` local file or URL, aspect-preserving fit, caption (AI still background: later)
 - [x] Icons: keyword → Lucide SVG (ISC) on flow nodes and grid cards, 420 keywords, `@name` override, `icons: off`
-- [ ] Real math: KaTeX → SVG, measured, solved like any box
+- [x] Real math: MathJax TeX → SVG (glyphs inlined for skia), solved like any image box; plain-text fallback without a host
 - [x] Data: `chart:` bar/line/pie, `number:` count-up (progress bar: later)
-- [ ] Structure: tree, graph (auto-placed), array cells, matrix, stack/queue, state machine
+- [x] Structure: `tree` (indent = depth, parent centred over children) and `cells: array|stack` with highlight and index. Graph, matrix, state machine: open
 - [ ] Annotations: circle, arrow-to, underline, spotlight, solved clear of text
-- [x] Backgrounds: `background: soft|grid|dots|plain` (soft is default). `style:` playbooks: open
+- [x] Backgrounds: `background: soft|grid|dots|plain` (soft is default). `style: chalk|paper|neon|kids` playbooks (palette, fonts, corner radius) land on `scene.palette`
 Acceptance: each block has an example, a slide PNG reviewed, tests, and 0 violations at 30 fps.
 
 ### L. Sound  — owns `src/tts/`, `src/targets/video.ts` audio graph

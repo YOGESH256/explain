@@ -1,8 +1,9 @@
-import type { Scene, Document, DocMeta, Segment } from './types.js'
+import type { Scene, Document, DocMeta, Segment, TransitionKind } from './types.js'
+import { STYLES } from './types.js'
 import { DEFAULT_META, ASPECTS } from './types.js'
 
-const SCENE_KINDS = new Set(['title', 'compare', 'flow', 'zoom', 'callout', 'list', 'equation', 'timeline', 'steps', 'grid', 'code', 'table', 'quote', 'image', 'chart', 'number'])
-const HEADER_KEYS = new Set(['theme', 'aspect', 'lang', 'voice', 'font', 'param', 'background', 'icons'])
+const SCENE_KINDS = new Set(['title', 'compare', 'flow', 'zoom', 'callout', 'list', 'equation', 'timeline', 'steps', 'grid', 'code', 'table', 'quote', 'image', 'chart', 'number', 'beat', 'tree', 'cells'])
+const HEADER_KEYS = new Set(['theme', 'aspect', 'lang', 'voice', 'font', 'param', 'background', 'icons', 'transitions', 'style'])
 
 export class DslError extends Error {
   constructor(public line: number, msg: string) { super(`line ${line}: ${msg}`) }
@@ -14,12 +15,26 @@ function unq(s: string): string {
   return s
 }
 const splitBar = (s: string) => s.split('|').map(unq)
+/** Split narration at ` ... ` into segments with a pause before each continuation. */
+function withPauses(segs: Segment[]): Segment[] {
+  const out: Segment[] = []
+  for (const sg of segs) {
+    const parts = sg.text.split(/\s*\.\.\.\s*/).filter(Boolean)
+    parts.forEach((t, i) => out.push({ ...sg, text: i < parts.length - 1 ? t + '.' : t, pauseBefore: i ? 0.7 : sg.pauseBefore }))
+  }
+  return out
+}
+function parseTransition(v: string, ln: number): { kind: TransitionKind; duration?: number } {
+  const m = v.trim().match(/^(cut|morph|pan)(?:\s+([\d.]+)s?)?$/)
+  if (!m) throw new DslError(ln, 'transition must be cut, morph or pan, optionally with seconds: "morph 1.2"')
+  return { kind: m[1] as TransitionKind, duration: m[2] ? parseFloat(m[2]) : undefined }
+}
 /** `- text :: spoken sentence` → [text, spoken]. */
 const splitSay = (s: string): [string, string | undefined] => { const i = s.indexOf('::'); return i < 0 ? [s, undefined] : [s.slice(0, i).trim(), unq(s.slice(i + 2))] }
 
 /** Parse a .explain file: optional header lines (theme, aspect, lang, voice, font), then one block per scene. */
 export function parseDocument(src: string): Document {
-  type Raw = { kind: string; head: string; props: Record<string, string>; items: string[]; line: number }
+  type Raw = { kind: string; head: string; props: Record<string, string>; items: string[]; depths: number[]; line: number }
   const meta: DocMeta = { ...DEFAULT_META }
   let cur: Raw | null = null
   const raws: Raw[] = []
@@ -38,13 +53,14 @@ export function parseDocument(src: string): Document {
         setMeta(meta, m[1], unq(m[2]), ln); return
       }
       if (!SCENE_KINDS.has(m[1])) throw new DslError(ln, `unknown block "${m[1]}" (known: ${[...SCENE_KINDS].join(', ')})`)
-      cur = { kind: m[1], head: m[2], props: {}, items: [], line: ln }
+      cur = { kind: m[1], head: m[2], props: {}, items: [], depths: [], line: ln }
       raws.push(cur)
     } else {
       if (!cur) throw new DslError(ln, 'indented line before any block')
       const t = verbatim ? line.replace(/^\s{2}/, '') : line.trim()
-      if (t === '-') cur.items.push('')
-      else if (t.startsWith('- ')) cur.items.push(t.slice(2))
+      const indent = line.match(/^\s*/)![0].length
+      if (t === '-') { cur.items.push(''); cur.depths.push(indent) }
+      else if (t.startsWith('- ')) { cur.items.push(t.slice(2)); cur.depths.push(indent) }
       else {
         const m = t.trim().match(/^([a-z]+):\s*(.*)$/)
         if (!m) throw new DslError(ln, `expected "key: value" or "- item"`)
@@ -62,8 +78,10 @@ export function parseDocument(src: string): Document {
     const segments: Segment[] = []
     if (intro) segments.push({ text: intro })
     itemSay.forEach((sy, i) => { if (sy) segments.push({ text: sy, item: i }) })
-    const say = segments.length ? segments.map((x) => x.text).join(' ') : undefined
-    const base = { line: r.line, say, segments: segments.length > 1 || segments.some((x) => x.item !== undefined) ? segments : undefined, dur: r.props.dur ? parseFloat(r.props.dur) : undefined }
+    const paused = withPauses(segments)
+    const say = paused.length ? paused.map((x) => x.text).join(' ') : undefined
+    const base = { line: r.line, say, segments: paused.length > 1 || paused.some((x) => x.item !== undefined) ? paused : undefined, dur: r.props.dur ? parseFloat(r.props.dur) : undefined,
+      transition: r.props.transition ? parseTransition(r.props.transition, r.line) : undefined }
     const opt = (k: string) => (r.props[k] !== undefined ? unq(r.props[k]) : undefined)
     switch (r.kind) {
       case 'title': scenes.push({ kind: 'title', text: unq(r.head), sub: opt('sub'), ...base }); break
@@ -77,15 +95,15 @@ export function parseDocument(src: string): Document {
         const nodes = r.head.split('->').map(unq).filter(Boolean)
         if (nodes.length < 2) throw new DslError(r.line, 'flow needs "a -> b"')
         // items name nodes: "- Node :: what to say while it is highlighted"
-        const nodeSay: (string | undefined)[] = nodes.map(() => undefined)
+        const nodeSay: (string | null)[] = nodes.map(() => null)
         const segs: Segment[] = intro ? [{ text: intro }] : []
         r.items.forEach((it, i) => {
           const k = nodes.findIndex((n) => n.toLowerCase() === it.trim().toLowerCase())
           if (k < 0) throw new DslError(r.line, `flow item "${it}" is not one of the nodes (${nodes.join(', ')})`)
           if (itemSay[i]) { nodeSay[k] = itemSay[i]; segs.push({ text: itemSay[i]!, item: k }) }
         })
-        const fsay = segs.length ? segs.map((x) => x.text).join(' ') : undefined
-        scenes.push({ kind: 'flow', nodes, title: opt('title'), nodeSay: nodeSay.some(Boolean) ? nodeSay : undefined, ...base, say: fsay, segments: segs.length > 1 || segs.some((x) => x.item !== undefined) ? segs : undefined }); break
+        const psegs = withPauses(segs), fsay = psegs.length ? psegs.map((x) => x.text).join(' ') : undefined
+        scenes.push({ kind: 'flow', nodes, title: opt('title'), nodeSay: nodeSay.some(Boolean) ? nodeSay : undefined, ...base, say: fsay, segments: psegs.length > 1 || psegs.some((x) => x.item !== undefined) ? psegs : undefined }); break
       }
       case 'zoom': scenes.push({ kind: 'zoom', target: unq(r.head), note: opt('note'), ...base }); break
       case 'callout': scenes.push({ kind: 'callout', text: unq(r.head), title: opt('title'), ...base }); break
@@ -134,6 +152,31 @@ export function parseDocument(src: string): Document {
         const max = r.props.max ? parseFloat(r.props.max) : undefined
         scenes.push({ kind: 'chart', chart, title: opt('title'), unit: opt('unit'), max, data, ...base }); break
       }
+      case 'tree': {
+        if (r.items.length < 2 || r.items.length > 20) throw new DslError(r.line, 'tree needs 2 to 20 items; indent children by two more spaces')
+        const base0 = Math.min(...r.depths)
+        const nodes = r.items.map((label, i) => ({ label, depth: Math.max(0, Math.round((r.depths[i] - base0) / 2)) }))
+        if (nodes[0].depth !== 0) throw new DslError(r.line, 'the first tree item is the root and must be least indented')
+        for (let i = 1; i < nodes.length; i++) if (nodes[i].depth > nodes[i - 1].depth + 1) throw new DslError(r.line, `tree item "${nodes[i].label}" skips a level`)
+        if (nodes.filter((n) => n.depth === 0).length > 1) throw new DslError(r.line, 'tree needs exactly one root')
+        scenes.push({ kind: 'tree', title: opt('title'), nodes, ...base }); break
+      }
+      case 'cells': {
+        const layout = (unq(r.head) || 'array') as 'array' | 'stack'
+        if (!['array', 'stack'].includes(layout)) throw new DslError(r.line, 'cells must be array or stack')
+        if (r.items.length < 1 || r.items.length > 16) throw new DslError(r.line, 'cells needs 1 to 16 items')
+        const highlight: number[] = []
+        for (const part of (r.props.highlight ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+          const m = part.match(/^(\d+)(?:-(\d+))?$/)
+          if (!m) throw new DslError(r.line, `bad highlight "${part}", use "2" or "2-4" (1-based)`)
+          for (let k = +m[1]; k <= +(m[2] ?? m[1]); k++) highlight.push(k)
+        }
+        scenes.push({ kind: 'cells', layout, title: opt('title'), values: r.items, highlight, indexed: r.props.index !== 'off', ...base }); break
+      }
+      case 'beat': {
+        if (!r.head) throw new DslError(r.line, 'beat needs a word or short phrase')
+        scenes.push({ kind: 'beat', text: unq(r.head), ...base }); break
+      }
       case 'number': {
         const m = unq(r.head).match(/^([^\d\-+.]*)\s*([-+]?[\d,]*\.?\d+)\s*(.*)$/)
         if (!m) throw new DslError(r.line, 'number needs a value, e.g. "number: 8,760 hours" or "number: $1.2M"')
@@ -150,6 +193,8 @@ function setMeta(meta: DocMeta, k: string, v: string, ln: number) {
   else if (k === 'aspect') { if (!(v in ASPECTS)) throw new DslError(ln, `aspect must be one of ${Object.keys(ASPECTS).join(', ')}`); meta.aspect = v as DocMeta['aspect'] }
   else if (k === 'background') { if (!['plain', 'soft', 'grid', 'dots'].includes(v)) throw new DslError(ln, 'background must be plain, soft, grid or dots'); meta.background = v as DocMeta['background'] }
   else if (k === 'icons') { if (!['on', 'off', 'true', 'false'].includes(v)) throw new DslError(ln, 'icons must be on or off'); meta.icons = v === 'on' || v === 'true' }
+  else if (k === 'transitions') meta.transitions = parseTransition(v, ln).kind
+  else if (k === 'style') { if (!(v in STYLES)) throw new DslError(ln, `style must be one of ${Object.keys(STYLES).join(', ')}`); meta.style = v }
   else if (k === 'param') {
     if (!/^[A-Za-z_]\w*\s*=\s*-?[\d.]+\s*\[\s*-?[\d.]+\s*\.\.\s*-?[\d.]+\s*\](\s*step\s+[\d.]+)?$/.test(v)) throw new DslError(ln, 'param must look like "name = 3 [2..5] step 1"')
     ;(meta.params ??= []).push(v)

@@ -10,6 +10,7 @@ import { Canvas, loadImage } from 'skia-canvas'
 import { parse, parseDocument } from '../src/core/dsl.js'
 import { layoutAll, setLayoutHost } from '../src/core/layout.js'
 import { iconDataUri } from '../src/core/icons-node.js'
+import { texToSvg } from '../src/core/math-node.js'
 import { IMAGES } from '../src/core/draw.js'
 import { skiaMeasurer } from '../src/core/measure-node.js'
 import { W, H, type ResolvedScene } from '../src/core/types.js'
@@ -36,6 +37,10 @@ const goldens: Record<string, { zero: string; visible: string }> = {
     "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
     "visible": "94ea908b4b25cf85460cb0eb1153e4d3ba578e97ccc9150308c8610e90db591e"
   },
+  "continuity.explain": {
+    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
+    "visible": "c00fc0f76da49bb5f380c691576fac19c5ad1f6b7f24cd7eac4bb5354457e141"
+  },
   "dns-hindi.explain": {
     "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
     "visible": "d659f60a9b275019baf0949750f0ce53fef97cc3be738340d4b775c30a65543f"
@@ -50,11 +55,27 @@ const goldens: Record<string, { zero: string; visible: string }> = {
   },
   "rest-vs-graphql.explain": {
     "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "9fb9d7d0659f761fa57acac9bfa6d12411278684542c019da1f45b882053249d"
+    "visible": "478c4e7919a1f3bbb40d525b37c4836604f0b5d5530867f9d40f3859a52165be"
+  },
+  "showcase/paani-ka-chakra.explain": {
+    "zero": "bad418caa9820b84a7c7554bb5a17794c5d56df4c680409190629e84ead4108a",
+    "visible": "d10811e18947b07f5b77b26e693c249c7fa8b71b8cf1c2c26696d91ebf1ed8d5"
+  },
+  "showcase/quarterly-update.explain": {
+    "zero": "38cf0e581c44d17bccc3e502bba3507b52246f3379812c6b8a04c7dc48cfd096",
+    "visible": "b3eef619707d2971b1160b6d7f364c7123c4ba9f2c79036557dd1add3fa07078"
+  },
+  "showcase/the-last-packet.explain": {
+    "zero": "a3286df893e6f0f61eb580ba0868f7a7e4892341d40f17223e49c9adcbc2f3ce",
+    "visible": "73a5745c39481dd67abf169f1c55d97282df8d61d82dfdebbd4de9231fc3482f"
   },
   "stress.explain": {
     "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "9e13b3cfac5ce897b4fd2faad414222a3b9c2ecdc678e031cdb5f1ab75d0df96"
+    "visible": "e96e618e9c066f46594e864646ba4e338241a1f9d29f55afe7281545dbb49ecd"
+  },
+  "structures.explain": {
+    "zero": "d4c80561156fa1e7015887b9f9fed9610dd88d0b7ba949e39af9b90137adbf12",
+    "visible": "07bf2978e5a6d957cfbe7ab092a89985168bd2eeb0d58ffeb21e252d39321940"
   },
   "visual-tour.explain": {
     "zero": "d0195de25d5cc1941a5bcea6db6810050ab3ef9bebe52d0120bc172bfc089764",
@@ -71,7 +92,7 @@ test('deterministic frame-zero and visible-frame hashes for every example', asyn
     // Resolve icons and images exactly like src/cli/compile.ts, otherwise they are absent from the hashed frames.
     const sizes = new Map<string, { w: number; h: number }>()
     for (const sc of doc.scenes) if (sc.kind === 'image') { sc.src = path.resolve('examples', path.dirname(file), sc.src); const im = await loadImage(sc.src); sizes.set(sc.src, { w: im.width, h: im.height }); IMAGES.set(sc.src, im) }
-    setLayoutHost({ icons: iconDataUri, imageSize: (s) => sizes.get(s) })
+    setLayoutHost({ icons: iconDataUri, imageSize: (s) => sizes.get(s), math: texToSvg })
     const scenes = layoutAll(doc.scenes, skiaMeasurer, doc.meta)
     for (const s of scenes) for (const e of s.elems) if (e.type === 'image' && !IMAGES.has(e.src)) IMAGES.set(e.src, await loadImage(e.src))
     assert.equal(sha(await render(scenes[0], 0)), goldens[file].zero, `${file}: frame zero`)

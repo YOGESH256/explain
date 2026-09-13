@@ -1,7 +1,8 @@
 // Browser entry: bundled by esbuild and inlined into index.html by web.ts. No Node imports anywhere below.
 import type { ResolvedScene } from '../core/types.js'
 import { W, H, THEMES } from '../core/types.js'
-import { drawScene, sceneAlpha, FADE, IMAGES, imageSources } from '../core/draw.js'
+import { drawScene, drawMotion, sceneAlpha, FADE, IMAGES, imageSources, type MotionPath } from '../core/draw.js'
+import { timeline, totalDuration } from '../core/timeline.js'
 import { canvasMeasurer } from '../core/measure.js'
 import { parseDocument } from '../core/dsl.js'
 import { layoutAll, LayoutError } from '../core/layout.js'
@@ -30,7 +31,7 @@ let T = 0, playing = false, last = 0, cur = -1, captions = false
 function load(next: PScene[]) {
   scenes = next
   starts = []; total = 0
-  for (const s of scenes) { starts.push(total); total += s.dur }
+  starts = timeline(scenes).map((e) => e.start); total = totalDuration(scenes)
   cueList = makeCues(scenes)
   audios.forEach((a) => a?.pause())
   audios = scenes.map((s) => (s.audioSrc ? Object.assign(new Audio(s.audioSrc), { preload: 'auto' }) : null))
@@ -48,7 +49,9 @@ const sceneAt = (t: number) => { let i = 0; while (i < scenes.length - 1 && t >=
 
 function render() {
   const i = sceneAt(T), s = scenes[i], t = T - starts[i]
-  drawScene(ctx, s, t, sceneAlpha(t, s.dur))
+  const tl = timeline(scenes), e = tl[i]
+  if (e.transition && T >= e.transition.start) drawMotion(ctx, { ...(s.transition!.plan as MotionPath), paint: { theme: s.theme, background: s.background, palette: s.palette } }, T - e.transition.start)
+  else drawScene(ctx, s, Math.min(t, s.dur), sceneAlpha(Math.min(t, s.dur), s.dur, e.fadeIn, e.fadeOut))
   bar.value = String(T); clock.textContent = `${fmt(T)} / ${fmt(total)}`
   if (i !== cur) { cur = i; for (const el of list.children) el.classList.toggle('on', Number((el as HTMLElement).dataset.i) === i) }
   if (captions) {

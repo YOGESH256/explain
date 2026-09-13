@@ -13,6 +13,8 @@ export function print(doc: Document): string {
   for (const k of ['lang', 'voice', 'font'] as const) if (m[k]) out.push(`${k}: ${m[k]}`)
   if (m.background) out.push(`background: ${m.background}`)
   if (m.icons === false) out.push('icons: off')
+  if (m.transitions) out.push(`transitions: ${m.transitions}`)
+  if (m.style) out.push(`style: ${m.style}`)
   for (const pdef of m.params ?? []) out.push(`param: ${pdef}`)
   if (out.length) out.push('')
   for (const s of doc.scenes) { out.push(...printScene(s), '') }
@@ -22,9 +24,10 @@ export function print(doc: Document): string {
 function printScene(s: Scene): string[] {
   const L: string[] = []
   const prop = (k: string, v: string | number | undefined) => { if (v !== undefined && v !== '') L.push(`  ${k}: ${typeof v === 'string' ? q(v) : v}`) }
-  const saysOf = (i: number) => s.segments?.find((x) => x.item === i)?.text
+  const saysOf = (i: number) => { const xs = s.segments?.filter((x) => x.item === i) ?? []; return xs.length ? joinPauses(xs) : undefined }
   const it = (i: number, text: string) => { const sy = saysOf(i); return item(sy ? `${text} :: ${sy}` : text) }
-  const intro = s.segments ? s.segments.find((x) => x.item === undefined)?.text : s.say
+  const joinPauses = (xs: { text: string; pauseBefore?: number }[]) => xs.map((x, i) => (i && x.pauseBefore ? '... ' : '') + x.text.replace(/\.$/, (m) => (xs[i + 1]?.pauseBefore ? '' : m))).join(' ')
+  const intro = s.segments ? (s.segments.some((x) => x.item === undefined) ? joinPauses(s.segments.filter((x) => x.item === undefined)) : undefined) : s.say
   switch (s.kind) {
     case 'title': L.push(`title: ${q(s.text)}`); prop('sub', s.sub); break
     case 'flow': L.push(`flow: ${s.nodes.join(' -> ')}`); prop('title', s.title); s.nodes.forEach((n, i) => { const sy = saysOf(i) ?? s.nodeSay?.[i]; if (sy) L.push(item(`${n} :: ${sy}`)) }); break
@@ -46,7 +49,11 @@ function printScene(s: Scene): string[] {
     case 'image': L.push(`image: ${s.src}`); prop('title', s.title); prop('caption', s.caption); break
     case 'chart': L.push(`chart: ${s.chart}`); prop('title', s.title); prop('unit', s.unit); prop('max', s.max); s.data.forEach((d, i) => L.push(it(i, `${d.label} | ${d.value}`))); break
     case 'number': L.push(`number: ${[s.prefix, s.value.toFixed(s.decimals ?? 0), s.suffix].filter(Boolean).join(' ')}`); prop('from', s.from); prop('label', s.label); break
+    case 'beat': L.push(`beat: ${q(s.text)}`); break
+    case 'tree': L.push(`tree: ${s.title ? q(s.title) : ''}`.trimEnd()); s.nodes.forEach((n, i) => L.push(`${'  '.repeat(n.depth + 1)}- ${saysOf(i) ? `${n.label} :: ${saysOf(i)}` : n.label}`)); break
+    case 'cells': L.push(`cells: ${s.layout}`); prop('title', s.title); if (s.highlight.length) prop('highlight', ranges(s.highlight)); if (!s.indexed) prop('index', 'off'); s.values.forEach((v, i) => L.push(it(i, v))); break
   }
+  if (s.transition) prop('transition', s.transition.duration ? `${s.transition.kind} ${s.transition.duration}` : s.transition.kind)
   prop('say', intro); prop('dur', s.dur)
   return L
 }

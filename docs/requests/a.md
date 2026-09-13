@@ -48,3 +48,6 @@ with a non-solid `bg` rect (theme background), which may change existing hashes.
 Default background is now `soft` (radial gradient), flow nodes and grid cards carry icons, and `examples/visual-tour.explain`
 adds image, chart and number blocks. Your golden test now calls `setLayoutHost({ icons: iconDataUri, imageSize })` and fills
 `IMAGES` exactly like `src/cli/compile.ts`, otherwise icons and images are absent from the hashed frames.
+
+## Dependencies (K, 2026-09-14)
+- `mathjax-full` (Apache-2.0): TeX → SVG for `equation:`; SVG glyph paths are inlined (`fontCache: none`) because skia does not follow `<use>` links.

@@ -1,0 +1,40 @@
+# Continuity: the same boxes carry across scenes instead of cutting. `transition: morph` on a scene means
+# "morph from the previous scene into me"; matching is by identical node text. `pan` slides the whole board.
+background: soft
+
+title: One request, three views
+  sub: Watch the boxes stay put
+  say: Watch the same boxes stay on screen while the story moves around them.
+
+flow: Browser -> Resolver -> Authority
+  title: A DNS lookup
+  say: A DNS lookup has three players.
+  - Browser :: The browser asks.
+  - Resolver :: The resolver looks it up.
+  - Authority :: The authority answers.
+
+flow: Browser -> Resolver -> Cache -> Authority
+  title: Add a cache
+  transition: morph
+  say: Now add a cache next to the resolver.
+  - Cache :: Every answer is kept here for a while.
+
+zoom: Cache
+  note: Hits are answered in microseconds without touching the authority.
+  transition: morph
+  say: Hits are answered in microseconds, without touching the authority.
+
+flow: Authority -> Cache -> Resolver -> Browser
+  title: The answer comes back
+  transition: morph
+  say: And the answer flows back the way it came.
+
+beat: 3 hops
+  transition: pan
+  say: Three hops ... every single time.
+
+list: Remember
+  transition: pan
+  say: Two things to remember.
+  - The resolver does the work :: The resolver does the work.
+  - The cache makes it fast :: The cache makes it fast.

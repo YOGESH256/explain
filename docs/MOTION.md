@@ -163,3 +163,23 @@ transition attachment, target timeline scheduling, intermediate solver keyframes
 and production opt-in policy for invisible relocation need agreement with A/D/I.
 Requests are recorded in `docs/requests/b.md`; frozen contracts remain untouched.
 Slide-in lanes, wipe, and counters are not implemented by this prototype.
+
+## Integration into authoring (workstream J, 2026-09-14)
+
+`src/core/transitions.ts` turns the prototype into a normal feature:
+
+- DSL: `transition: morph | pan | cut [seconds]` on the incoming scene, or a `transitions:` header for all.
+- Identity: equal text on flow nodes, grid cards, steps and list items in consecutive scenes; the owning box and the
+  icon travel in the same group. Only identities visible at both endpoints are shared; the rest depart or arrive.
+- Target endpoint is the next scene at its initial camera (a zoom's own camera move plays afterwards), so a
+  flow → zoom morph is the identity and the zoom does the continuity.
+- Shared elements of the incoming scene get `enter = -1`; non-shared arrivals are invisible for the whole plan and
+  keep their own entrance and speech cue inside the scene.
+- `planSceneMorph` certifies; `fade-sequenced` becomes a warning in `explain check` and in `report.html`.
+  Any planner error degrades to a cut with a warning. Nothing is nudged.
+- `pan` is a rigid common translation of both scenes (safe by construction, no identities needed).
+- `src/core/timeline.ts` is the single clock: video frames, the web player, captions and audio offsets all derive
+  from it, and scene fades are suppressed on the sides a transition replaces.
+- `report.html` per build lists frames checked, each transition's mode, keyframes and certificate, and warnings.
+
+Not done: intermediate solver keyframes for routes the direct/sequenced planner rejects; slide-in lanes and wipes.

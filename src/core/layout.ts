@@ -1,6 +1,6 @@
 import * as kiwi from '@lume/kiwi'
 import { wrap, SANS, LINE_HEIGHT, fontStackFor, fontStack, scriptOfLang, type Measurer, type Script } from './measure.js'
-import { MARGIN, THEMES, ASPECTS, DEFAULT_META } from './types.js'
+import { MARGIN, THEMES, STYLES, ASPECTS, DEFAULT_META } from './types.js'
 import type { Scene, ResolvedScene, Elem, TextElem, RectElem, Box, FlowScene, Camera, DocMeta, Theme, Pt } from './types.js'
 import { iconFor, stripIcon } from './icons.js'
 
@@ -28,7 +28,11 @@ let ICONS: IconResolver | undefined
 /** Image size resolver for `image:` blocks (Node: skia; browser: HTMLImageElement). */
 export type ImageSizer = (src: string) => { w: number; h: number } | undefined
 let IMAGE_SIZE: ImageSizer | undefined
-export function setLayoutHost(h: { icons?: IconResolver; imageSize?: ImageSizer }) { ICONS = h.icons; IMAGE_SIZE = h.imageSize }
+/** TeX renderer for `equation:` (Node: MathJax → SVG data URI). Absent = plain-text fallback. */
+export type MathResolver = (tex: string, color: string) => { src: string; aspect: number } | undefined
+let MATH: MathResolver | undefined
+export function setLayoutHost(h: { icons?: IconResolver; imageSize?: ImageSizer; math?: MathResolver }) { ICONS = h.icons; IMAGE_SIZE = h.imageSize; MATH = h.math }
+const R = (px: number) => px * (T.round ?? 1)
 
 interface BoxV { x: V; y: V; w: V; h: V }
 interface TextV extends BoxV {
@@ -80,7 +84,7 @@ class Ctx {
   /** Text whose font size is a solver variable: width/height scale linearly with it. */
   text(spec: TextSpec): TextV {
     // Family: document `lang:` script first, then the text's own script, so measuring and drawing use one named face.
-    const family = fontStack(fontStackFor(spec.family ?? SANS, DOC_SCRIPT), spec.text), weight = spec.weight ?? 'normal'
+    const family = fontStack(fontStackFor(spec.family ?? T.sans ?? SANS, DOC_SCRIPT), spec.text), weight = spec.weight ?? 'normal'
     const lines = spec.wrapW ? wrap(this.m, spec.text, family, weight, spec.pref, spec.wrapW) : [spec.text]
     const kw = Math.max(...lines.map((l) => this.m.textWidth(l, family, weight, 100))) / 100
     // Box height: line boxes plus any ink that would hang below the last line (descenders, Indic matras).
@@ -222,7 +226,7 @@ function flowCore(c: Ctx, s: FlowScene) {
   const boxes: Box[] = []
   nodes.forEach((n, i) => {
     const t = i * 0.55
-    elems.push(...c.tag(i, c.rectElem(`node${i}`, n.box, t, { fill: T.node, stroke: T.accent, radius: 18, solid: true }), c.textElem(n.label, t, false)))
+    elems.push(...c.tag(i, c.rectElem(`node${i}`, n.box, t, { fill: T.node, stroke: T.accent, radius: R(18), solid: true }), c.textElem(n.label, t, false)))
     if (n.icon) elems.push(...c.tag(i, { ...c.imageElem(`icon${i}`, n.icon.box, n.icon.src, t), solid: false }))
     boxes.push(c.out(n.box))
     if (i > 0) {
@@ -315,14 +319,25 @@ function list(s: Extract<Scene, { kind: 'list' }>, m: Measurer): ResolvedScene {
 
 function equation(s: Extract<Scene, { kind: 'equation' }>, m: Measurer): ResolvedScene {
   const c = new Ctx(m)
-  const ex = c.text({ id: 'expr', text: s.expr, family: T.serif, weight: 'italic', pref: 120, min: 32 })
-  c.inside(ex); c.centerX(ex, [G.W / 2])
+  const math = MATH?.(s.expr, T.text)
   const elems: Elem[] = []
-  if (s.caption) {
-    const cap = c.text({ id: 'caption', text: s.caption, pref: 40, min: 22, wrapW: G.CW * 0.8, color: T.muted })
-    c.inside(cap); c.centerX(cap, [G.W / 2]); c.below(ex, cap, 40); c.eq([ex.y, cap.y, cap.h], [G.H], POS)
-    c.solve(); elems.push(c.textElem(ex, 0), c.textElem(cap, 0.7))
-  } else { c.centerY(ex, [G.H / 2]); c.solve(); elems.push(c.textElem(ex, 0)) }
+  const cap = s.caption ? c.text({ id: 'caption', text: s.caption, pref: 40, min: 22, wrapW: G.CW * 0.8, color: T.muted }) : undefined
+  if (cap) { c.inside(cap); c.centerX(cap, [G.W / 2]) }
+  if (math) {
+    // TeX rendered to SVG: the box keeps MathJax's aspect; height prefers a display-size line, shrinks to fit.
+    const ex = c.box('expr'); c.inside(ex); c.centerX(ex, [G.W / 2])
+    c.eq([ex.w], [[math.aspect, ex.h]]); c.le([ex.w], [G.CW]); c.eq([ex.h], [Math.min(G.H * 0.26, 260)], PREF); c.ge([ex.h], [48])
+    if (cap) { c.below(ex, cap, 44); c.eq([ex.y, cap.y, cap.h], [G.H], POS) } else c.centerY(ex, [G.H / 2])
+    c.solve()
+    elems.push(c.imageElem('expr', ex, math.src, 0))
+  } else {
+    const ex = c.text({ id: 'expr', text: s.expr, family: T.serif, weight: 'italic', pref: 120, min: 32 })
+    c.inside(ex); c.centerX(ex, [G.W / 2])
+    if (cap) { c.below(ex, cap, 40); c.eq([ex.y, cap.y, cap.h], [G.H], POS) } else c.centerY(ex, [G.H / 2])
+    c.solve()
+    elems.push(c.textElem(ex, 0))
+  }
+  if (cap) elems.push(c.textElem(cap, 0.7))
   return { kind: 'equation', elems, dur: duration(s, 0.7), say: s.say }
 }
 
@@ -348,6 +363,8 @@ function timeline(s: Extract<Scene, { kind: 'timeline' }>, m: Measurer): Resolve
     return { tx, when, label }
   })
   c.tieFs(evs.map((e) => e.when)); c.tieFs(evs.map((e) => e.label))
+  // align tops, not bottoms: ink descenders make some boxes taller and would push those labels up
+  for (let i = 1; i < n; i++) { c.eq([evs[i].when.y], [evs[0].when.y], TIE); c.eq([evs[i].label.y], [evs[0].label.y], TIE) }
   for (let i = 1; i < n; i++) {
     c.rightOf(evs[i - 1].when, evs[i].when, GAP); c.rightOf(evs[i - 1].label, evs[i].label, GAP)
     c.ge([evs[i].tx], [evs[i - 1].tx, 48])
@@ -443,7 +460,7 @@ function grid(s: S<'grid'>, m: Measurer): ResolvedScene {
   let last = 0
   cards.forEach((k, i) => {
     last = 0.4 + i * 0.35
-    elems.push(...c.tag(i, c.rectElem(`card${i}`, k.b, last, { fill: T.card, stroke: T.cardStroke, radius: 22 }), c.textElem(k.ct, last + 0.1)))
+    elems.push(...c.tag(i, c.rectElem(`card${i}`, k.b, last, { fill: T.card, stroke: T.cardStroke, radius: R(22) }), c.textElem(k.ct, last + 0.1)))
     if (k.ic) elems.push(...c.tag(i, { ...c.imageElem(`card${i}i`, k.ic.box, k.ic.src, last + 0.05), solid: false }))
     if (k.cb) elems.push(...c.tag(i, c.textElem(k.cb, last + 0.15)))
   })
@@ -642,7 +659,8 @@ function chart(s: S<'chart'>, m: Measurer): ResolvedScene {
 
 function number(s: S<'number'>, m: Measurer): ResolvedScene {
   const c = new Ctx(m)
-  const text = `${s.prefix ?? ''}${s.value.toLocaleString('en-US', { minimumFractionDigits: s.decimals ?? 0, maximumFractionDigits: s.decimals ?? 0 })}${s.suffix ? ' ' + s.suffix : ''}`
+  const sfx = s.suffix ? (/^[%°]/.test(s.suffix) ? s.suffix : ' ' + s.suffix) : ''
+  const text = `${s.prefix ?? ''}${s.value.toLocaleString('en-US', { minimumFractionDigits: s.decimals ?? 0, maximumFractionDigits: s.decimals ?? 0 })}${sfx}`
   const big = c.text({ id: 'num', text, weight: 'bold', pref: 200, min: 60, heading: true })
   c.inside(big); c.centerX(big, [G.W / 2])
   const lab = s.label ? c.text({ id: 'nlabel', text: s.label, pref: 44, min: 22, wrapW: G.CW * 0.8, color: T.muted }) : undefined
@@ -650,9 +668,97 @@ function number(s: S<'number'>, m: Measurer): ResolvedScene {
   anchorColumn(c, undefined, big, lab ?? big, 0)
   c.solve()
   const b = c.out(big)
-  const elems: Elem[] = [{ type: 'number', id: 'num', box: b, value: s.value, from: s.from ?? 0, decimals: s.decimals ?? 0, prefix: s.prefix ?? '', suffix: s.suffix ? ' ' + s.suffix : '', size: big.fs.value(), font: big.spec.family!, weight: 'bold', color: T.text, enter: 0, solid: true }]
+  const elems: Elem[] = [{ type: 'number', id: 'num', box: b, value: s.value, from: s.from ?? 0, decimals: s.decimals ?? 0, prefix: s.prefix ?? '', suffix: sfx, size: big.fs.value(), font: big.spec.family!, weight: 'bold', color: T.text, enter: 0, solid: true }]
   if (lab) elems.push(c.textElem(lab, 0.6))
   return { kind: 'number', elems, dur: Math.max(duration(s, 0.6), 3.5), say: s.say }
+}
+
+function beat(s: S<'beat'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m)
+  const t = c.text({ id: 'beat', text: s.text, weight: 'bold', pref: 160, min: 48, wrapW: G.CW * 0.9, heading: true })
+  c.inside(t); c.centerX(t, [G.W / 2]); c.centerY(t, [G.H / 2])
+  c.solve()
+  return { kind: 'beat', elems: [c.textElem(t, 0)], dur: Math.max(s.dur ?? 0, s.say ? duration(s, 0) : 2.2), say: s.say }
+}
+
+
+function tree(s: S<'tree'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), padX = 28, padY = 16, HGAP = 36, VGAP = 70
+  const title = topTitle(c, 'trtitle', s.title, 'center')
+  const nodes = s.nodes.map((n, i) => ({ ...n, box: c.box(`tnode${i}`), label: c.text({ id: `tlabel${i}`, text: n.label, weight: '600', pref: 36, min: 18, wrapW: G.CW / 4 }), parent: -1, children: [] as number[] }))
+  const stack: number[] = []
+  nodes.forEach((n, i) => { while (stack.length > n.depth) stack.pop(); if (stack.length) { n.parent = stack[stack.length - 1]; nodes[n.parent].children.push(i) } stack.push(i) })
+  c.tieFs(nodes.map((n) => n.label))
+  const depth = Math.max(...nodes.map((n) => n.depth))
+  const levels: number[][] = Array.from({ length: depth + 1 }, () => [])
+  nodes.forEach((n, i) => levels[n.depth].push(i))
+  nodes.forEach((n) => {
+    c.inside(n.box); c.eq([n.box.w], [n.label.w, 2 * padX]); c.eq([n.box.h], [n.label.h, 2 * padY])
+    c.sameCenterX(n.label, n.box, REQ); c.sameCenterY(n.label, n.box, REQ)
+  })
+  // levels stack top-down; siblings left-to-right in document order; parent centred over its children
+  levels.forEach((lv, d) => {
+    lv.forEach((i, k) => { if (k) c.rightOf(nodes[lv[k - 1]].box, nodes[i].box, HGAP, HINT); if (d) { c.eq([nodes[i].box.y], [nodes[lv[0]].box.y], TIE) } })
+    if (d) { const above = nodes[levels[d - 1][0]].box; for (const i of lv) c.below(above, nodes[i].box, VGAP) }
+    for (const i of lv) for (const j of levels[d - 1] ?? []) { c.eq([nodes[i].box.h], [nodes[j].box.h], TIE) }
+  })
+  nodes.forEach((n) => { if (n.children.length) { const f = nodes[n.children[0]].box, l = nodes[n.children[n.children.length - 1]].box; c.eq([n.box.x, [0.5, n.box.w]], [[0.5, f.x], [0.5, l.x], [0.5, l.w]], POS) } })
+  // level order must not cross: a node's children stay to the right of the previous sibling subtree (handled by document order within a level)
+  const root = nodes[0].box, lastLv = levels[depth]
+  c.centerX(root, [G.W / 2], POS)
+  anchorColumn(c, title, root, nodes[lastLv[0]].box, 48)
+  c.solve()
+  const elems: Elem[] = []
+  if (title) elems.push(c.textElem(title, 0))
+  let last = 0
+  nodes.forEach((n, i) => {
+    last = 0.3 + n.depth * 0.45 + levels[n.depth].indexOf(i) * 0.12
+    if (n.parent >= 0) {
+      const p = c.out(nodes[n.parent].box), b = c.out(n.box)
+      elems.push({ type: 'line', id: `tedge${i}`, from: { x: p.x + p.w / 2, y: p.y + p.h }, to: { x: b.x + b.w / 2, y: b.y }, color: T.cardStroke, width: 3, enter: last - 0.1, solid: false, item: i, box: { x: Math.min(p.x + p.w / 2, b.x + b.w / 2), y: p.y + p.h, w: Math.abs(b.x + b.w / 2 - p.x - p.w / 2) + 1, h: Math.max(1, b.y - p.y - p.h) } })
+    }
+    elems.push(...c.tag(i, c.rectElem(`tnode${i}`, n.box, last, { fill: n.depth === 0 ? T.accentSoft : T.node, stroke: T.accent, radius: R(14), solid: true }), c.textElem(n.label, last, false)))
+  })
+  return { kind: 'tree', elems, dur: duration(s, last), say: s.say }
+}
+
+function cells(s: S<'cells'>, m: Measurer): ResolvedScene {
+  const c = new Ctx(m), n = s.values.length, gap = 10, pad = 22
+  const title = topTitle(c, 'cetitle', s.title, 'center')
+  const row = s.layout === 'array'
+  const vals = s.values.map((v, i) => c.text({ id: `cval${i}`, text: v || ' ', family: T.mono, pref: 44, min: 18 }))
+  c.tieFs(vals)
+  const boxes = vals.map((_, i) => c.box(`cell${i}`))
+  // one shared cell size: arrays are square, stacks are as wide as their widest value
+  const cw = c.v('cw'), ch = c.v('ch')
+  if (row) c.eq([ch], [cw])
+  boxes.forEach((b, i) => {
+    c.inside(b); c.eq([b.w], [cw]); c.eq([b.h], [ch])
+    c.ge([cw], [vals[i].w, 2 * pad]); c.ge([ch], [vals[i].h, 2 * pad])
+    c.sameCenterX(vals[i], b, REQ); c.sameCenterY(vals[i], b, REQ)
+    if (i) { if (row) { c.rightOf(boxes[i - 1], b, gap, POS); c.eq([b.y], [boxes[0].y]) } else { c.below(boxes[i - 1], b, gap); c.eq([b.x], [boxes[0].x]) } }
+  })
+  c.eq([cw], [row ? Math.min(150, (G.CW - gap * (n - 1)) / n) : 360], PREF)
+  c.eq([ch], [row ? cw : Math.min(110, (G.H * 0.6 - gap * (n - 1)) / n)], PREF)
+  const idx = s.indexed ? vals.map((_, i) => c.text({ id: `cidx${i}`, text: String(i), pref: 24, min: 12, color: T.muted })) : []
+  if (idx.length) c.tieFs(idx)
+  idx.forEach((t, i) => { c.inside(t); if (row) { c.sameCenterX(t, boxes[i], REQ); c.below(boxes[i], t, 8) } else { c.sameCenterY(t, boxes[i], REQ); c.rightOf(boxes[i], t, 12, POS) } })
+  const first = boxes[0], lastB = boxes[n - 1]
+  const group: BoxV = { x: first.x, y: first.y, w: c.v('gw'), h: c.v('gh') }
+  c.eq([group.w], [lastB.x, lastB.w, [-1, first.x]]); c.eq([group.h], [lastB.y, lastB.h, [-1, first.y]])
+  c.centerX(group, [G.W / 2], POS)
+  anchorColumn(c, title, group, idx.length && row ? idx[0] : group, 60)
+  c.solve()
+  const elems: Elem[] = []
+  if (title) elems.push(c.textElem(title, 0))
+  let last = 0
+  boxes.forEach((b, i) => {
+    last = 0.3 + i * 0.12
+    const hi = s.highlight.includes(i + 1)
+    elems.push(...c.tag(i, c.rectElem(`cell${i}`, b, last, { fill: hi ? T.accentSoft : T.card, stroke: hi ? T.accent : T.cardStroke, radius: R(10), solid: true }), c.textElem(vals[i], last, false)))
+    if (idx[i]) elems.push(...c.tag(i, c.textElem(idx[i], last)))
+  })
+  return { kind: 'cells', elems, dur: duration(s, last), say: s.say }
 }
 
 export class LayoutError extends Error {}
@@ -660,14 +766,14 @@ export class LayoutError extends Error {}
 const HINTS: Record<Scene['kind'], string> = {
   title: 'shorten the title or subtitle', compare: 'use fewer rows or shorter cells', flow: 'use fewer nodes or shorter labels (max ~4 nodes with long names)',
   zoom: 'shorten the note', callout: 'shorten the text', list: 'use fewer or shorter items', equation: 'shorten the expression', timeline: 'use fewer events or shorter labels',
-  image: 'use a smaller caption', chart: 'use fewer or shorter labels', number: 'use a shorter label',
+  beat: 'use a shorter phrase', tree: 'use fewer nodes per level or shorter labels', cells: 'use fewer or shorter cells', image: 'use a smaller caption', chart: 'use fewer or shorter labels', number: 'use a shorter label',
   steps: 'use fewer or shorter steps', grid: 'use fewer cards or shorter text', code: 'use fewer or shorter lines (split into two code blocks)', table: 'use fewer columns or rows, or shorter cells', quote: 'shorten the quote',
 }
 
 export function layoutAll(scenes: Scene[], m: Measurer, meta: DocMeta = DEFAULT_META): ResolvedScene[] {
   const size = ASPECTS[meta.aspect]
   G.W = size.w; G.H = size.h; G.CW = size.w - 2 * M
-  T = THEMES[meta.theme]
+  T = (meta.style && STYLES[meta.style]) || THEMES[meta.theme]
   DOC_SCRIPT = scriptOfLang(meta.lang)
   const savedIcons = ICONS
   if (meta.icons === false) ICONS = undefined
@@ -681,7 +787,7 @@ function layoutScenes(scenes: Scene[], m: Measurer, meta: DocMeta): ResolvedScen
       const r = layoutOne(s, lastFlow, (f) => { lastFlow = f }, m)
       // Background as a (non-solid) element so every target paints the theme without knowing about themes.
       const bg: RectElem = { type: 'rect', id: 'bg', box: { x: -4 * G.W, y: -4 * G.H, w: 9 * G.W, h: 9 * G.H }, fill: T.bg, radius: 0, enter: -1, solid: false }
-      return { ...r, elems: [bg, ...r.elems], segments: s.segments, size: { w: G.W, h: G.H }, theme: meta.theme, background: meta.background ?? 'soft' }
+      return { ...r, elems: [bg, ...r.elems], segments: s.segments, size: { w: G.W, h: G.H }, theme: meta.theme, background: meta.background ?? 'soft', palette: T }
     }
     catch (e) {
       if (e instanceof Error && /unsatisfiable/.test(e.message))
@@ -710,6 +816,9 @@ function layoutOne(s: Scene, lastFlow: FlowScene | undefined, setFlow: (f: FlowS
       case 'image': return image(s, m)
       case 'chart': return chart(s, m)
       case 'number': return number(s, m)
+      case 'beat': return beat(s, m)
+      case 'tree': return tree(s, m)
+      case 'cells': return cells(s, m)
     }
   }
 }

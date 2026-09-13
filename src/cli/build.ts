@@ -11,6 +11,9 @@ import { renderMarkdown } from '../targets/markdown.js'
 import { narrate, engineFor, writeCaptions } from '../tts/index.js'
 import { extractParams } from '../targets/params.js'
 import { checkAll } from '../core/verify.js'
+import { unseenElements } from '../core/sync.js'
+import { writeReport } from './report.js'
+import { totalDuration } from '../core/timeline.js'
 
 export const BUILD_STAGES = ['Layout', 'Narration', 'Slides', 'Web', 'Video']
 
@@ -20,7 +23,8 @@ export async function build(file: string, cfg: Config, p = new Progress(BUILD_ST
   p.start('Layout', path.basename(file))
   const r = await compile(file, cfg.fps)
   if ('error' in r) { p.fail(r.error); return r.error.includes('verifier') ? 2 : 1 }
-  const { doc, scenes, check, source } = r
+  const { doc, scenes, check, source, warnings } = r
+  for (const w of warnings) console.error(`  ! scene ${w.scene}: ${w.message}`)
   // Build into a staging dir next to the destination, then move files in at the end: a failed build never
   // leaves a half-written destination, and a previous good build stays intact until the new one is complete.
   const finalOut = cfg.out
@@ -28,7 +32,8 @@ export async function build(file: string, cfg: Config, p = new Progress(BUILD_ST
   await rm(staging, { recursive: true, force: true })
   await mkdir(staging, { recursive: true })
   cfg = { ...cfg, out: staging }
-  p.done(`${scenes.length} scenes, ${check.frames} frames verified, 0 overlaps, ${scenes[0]?.size?.w}x${scenes[0]?.size?.h}`)
+  const trans = scenes.filter((s) => s.transition).length
+  p.done(`${scenes.length} scenes${trans ? `, ${trans} certified transitions` : ''}, ${check.frames} frames verified, 0 overlaps, ${scenes[0]?.size?.w}x${scenes[0]?.size?.h}`)
 
   if (cfg.audio) {
     const spec = cfg.voice ?? doc.meta.voice ?? defaultVoice(doc.meta.lang)
@@ -38,10 +43,13 @@ export async function build(file: string, cfg: Config, p = new Progress(BUILD_ST
     const cues = scenes.reduce((a, s) => a + (s.audio?.cues?.length ?? 0), 0)
     const re = checkAll(scenes, cfg.fps) // reveal times moved to speech cues; geometry did not, but prove it anyway
     if (re.violations.length) { p.fail(`verifier failed after sync (compiler bug): ${JSON.stringify(re.violations[0])}`); return 2 }
+    const unseen = scenes.flatMap((s, i) => unseenElements(s).map((id) => `scene ${i + 1}: ${id}`))
+    if (unseen.length) { p.fail(`elements never appear before the scene ends (compiler bug): ${unseen.slice(0, 5).join(', ')}`); return 2 }
     p.done(`${scenes.filter((s) => s.audio).length} clips${cues ? `, ${cues} synced cues` : ''}, ${total(scenes).toFixed(1)}s total, re-verified ${re.frames} frames`)
   }
   await writeCaptions(scenes, cfg.out)
   await writeFile(path.join(cfg.out, 'layout.json'), JSON.stringify(scenes, null, 1))
+  await writeReport(path.join(cfg.out, 'report.html'), { file, scenes, check, warnings, fps: cfg.fps })
 
   p.start('Slides')
   const slides = await renderSlides(scenes, path.join(cfg.out, 'slides'))
@@ -83,10 +91,15 @@ async function publish(staging: string, dest: string) {
 export async function check(file: string, cfg: Config): Promise<number> {
   const r = await compile(file, cfg.fps)
   if ('error' in r) { console.error(r.error); return r.error.includes('verifier') ? 2 : 1 }
-  const { doc, scenes, check } = r
+  const { doc, scenes, check, warnings } = r
+  for (const w of warnings) console.error(`  ! scene ${w.scene}: ${w.message}`)
   const extra = [doc.meta.lang && `lang ${doc.meta.lang}`, doc.meta.voice && `voice ${doc.meta.voice}`, extractParams(r.source).length && `${extractParams(r.source).length} params`].filter(Boolean).join(', ')
   console.log(`${file}: ok. ${scenes.length} scenes, ${total(scenes).toFixed(1)}s, ${doc.meta.aspect} ${doc.meta.theme}${extra ? ', ' + extra : ''}, ${check.frames} frames verified`)
-  scenes.forEach((s, i) => console.log(`  ${String(i + 1).padStart(2)}. ${s.kind.padEnd(9)} ${s.dur.toFixed(1)}s${s.say ? '  say: ' + s.say.slice(0, 60) + (s.say.length > 60 ? '…' : '') : ''}`))
+  scenes.forEach((s, i) => {
+    console.log(`  ${String(i + 1).padStart(2)}. ${s.kind.padEnd(9)} ${s.dur.toFixed(1)}s${s.say ? '  say: ' + s.say.slice(0, 60) + (s.say.length > 60 ? '…' : '') : ''}`)
+    if (s.transition) console.log(`      ↳ ${s.transition.kind} ${s.transition.duration}s (${s.transition.mode}${s.transition.shared.length ? ', shared: ' + s.transition.shared.map((x) => x.split(':')[1]).join(', ') : ''})`)
+  })
+  void totalDuration
   return 0
 }
 

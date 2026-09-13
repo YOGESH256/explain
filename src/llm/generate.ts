@@ -34,13 +34,18 @@ Plan 6 to 10 scenes. Scene types and what they are good for:
 - grid: 2-6 cards, title + one line each: kinds, causes, examples, benefits.
 - table: header + 2-6 rows, 2-4 columns, short cells: numbers, categories, comparisons.
 - timeline: 3-6 dated events: history, a life, a day.
-- equation: one short formula + caption: only for maths, physics, finance or when a real formula exists.
+- equation: one short TeX formula (\\frac, \\sum, \\text{...}) + caption: for maths, physics, finance, or any real formula.
+- tree: a hierarchy of 2-12 short labels (root, children indented): taxonomies, org charts, decision trees, breakdowns.
+- cells: an array (row) or stack (column) of 1-12 short values with optional highlighted cells: memory, arrays, queues, steps of an algorithm.
 - code: 3-12 short lines: ONLY for programming topics. Never for anything else.
 - callout: one key insight (1-3 sentences) with a short title.
 - quote: a real, verifiable quotation with attribution, or skip.
 - chart: bar, line or pie with 2-8 "label | value" points: any real numbers you are confident about (shares, growth, counts). Use unit for %, GW, km.
 - number: one big number with a short label, for a single striking fact (e.g. 8,760 hours). Counts up on screen.
+- beat: one word or number full screen for two seconds: a hook or a punchline.
 - list: closing takeaways, 3-5 bullets.
+Continuity: when two consecutive flow scenes share node names, give the second one transition "morph" so the shared
+boxes move instead of cutting. Use " ... " inside narration for a dramatic pause.
 Never use image (it needs a real file). Prefer a chart or number over a sentence whenever the point is quantitative.
 Narration: the scene "say" is a short intro (0-2 sentences). Then EVERY item of a steps/list/grid/compare/table/timeline
 scene and every node of a flow gets its own spoken sentence or two: the item appears on screen exactly when its
@@ -51,7 +56,9 @@ line per item "   - <item text> :: <spoken sentence for this item>".`
 
 const EMIT_SYSTEM = (schema: string) => `Convert the outline into a JSON document that validates against this JSON Schema exactly. Output only JSON.
 Rules: "meta" always {"theme":"dark","aspect":"16:9"} plus "lang" when given. Every scene has "kind" and "say".
+For "tree" give "nodes": [{"label","depth"}] in document order; for "cells" give "layout", "values", "highlight" (1-based) and "indexed": true.
 "say" is spoken aloud: plain sentences, no markdown, no backticks, no code formatting. Keep the requested tone.
+Set "transition": {"kind":"morph"} on a scene that shares element text with the previous scene, "pan" for a change of subject.
 Per-item narration: append " :: <spoken sentence>" to each item string (list items, steps/grid "body", compare row cells
 (right cell), table row cells (last cell), timeline labels). For flow scenes fill "nodeSay" (one sentence per node, or null).
 The scene "say" is then only the intro.

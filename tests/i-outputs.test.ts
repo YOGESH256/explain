@@ -76,3 +76,17 @@ test('per-item narration reaches the resolved scene (segments survive layout)', 
   const [s] = layoutAll(d.scenes, skiaMeasurer, d.meta)
   assert.equal(s.segments?.length, 3); assert.equal(s.segments?.[2].item, 1)
 })
+test('sync extends the scene so un-narrated items after the last cue still appear', async () => {
+  const { parseDocument } = await import('../src/core/dsl.js')
+  const { layoutAll } = await import('../src/core/layout.js')
+  const { skiaMeasurer } = await import('../src/core/measure-node.js')
+  const { syncToCues, unseenElements } = await import('../src/core/sync.js')
+  const d = parseDocument('tree: T\n  - Root\n    - A :: say a\n    - B :: say b\n      - B1\n      - B2\n      - B3\n')
+  const [s] = layoutAll(d.scenes, skiaMeasurer, d.meta)
+  s.audio = { file: '', dur: 3, cues: [{ item: 1, start: 0, end: 1.4 }, { item: 2, start: 1.6, end: 3 }] as any }
+  s.dur = 3.6
+  syncToCues(s)
+  assert.deepEqual(unseenElements(s), [])
+  const b3 = s.elems.find((e) => e.id === 'tnode5')!
+  assert.ok(b3.enter + 0.5 < s.dur - 0.3, `B3 enters at ${b3.enter} within ${s.dur}`)
+})

@@ -19,7 +19,7 @@ export async function renderPptx(scenes: ResolvedScene[], out: string, title: st
   pptx.title = title
   for (const s of scenes) {
     const slide = pptx.addSlide()
-    slide.background = { color: hex(THEMES[s.theme ?? 'dark'].bg) }
+    slide.background = { color: hex((s.palette ?? THEMES[s.theme ?? 'dark']).bg) }
     if (s.say) slide.addNotes(s.say)
     for (const e of s.elems) { if (e.id !== 'bg') addElem(pptx, slide, e) }
   }

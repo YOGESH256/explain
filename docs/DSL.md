@@ -15,11 +15,14 @@ indented `- item` lines are items. `#` starts a comment (except inside `code` it
 | `font` | font family | overrides the sans font |
 | `background` | `soft` (default), `plain`, `grid`, `dots` | page background |
 | `icons` | `on` (default), `off` | automatic icons on flow nodes and grid cards, from keywords; force one with `@name` (Lucide names) |
+| `style` | `chalk`, `paper`, `neon`, `kids` | whole palette and font playbook; overrides `theme` |
+| `transitions` | `cut` (default), `morph`, `pan` | default transition between every pair of scenes |
 | `param` | `hops = 3 [2..5] step 1` (repeatable) | explorable slider; `{hops}` anywhere in the text is replaced by its value; the web player re-solves live |
 
 ## Blocks
 
-Common properties on every block: `say:` narration text (drives duration and TTS), `dur:` minimum seconds.
+Common properties on every block: `say:` narration text (drives duration and TTS), `dur:` minimum seconds,
+`transition:` how to arrive from the previous scene: `cut` (default), `morph`, `pan`, optionally with seconds (`morph 1.5`).
 
 | block | head | properties | items |
 |---|---|---|---|
@@ -29,7 +32,7 @@ Common properties on every block: `say:` narration text (drives duration and TTS
 | `compare` | `Left \| Right` | | `left \| right` |
 | `callout` | body | `title` | |
 | `list` | title | | items |
-| `equation` | expression | `caption` | |
+| `equation` | TeX (MathJax): `\frac{a}{b}`, `\sum_{i=1}^n`, `\text{words}` | `caption` | |
 | `timeline` | title | | `when \| label` (numeric `when` places ticks proportionally) |
 | `steps` | title (optional) | | `title \| body` numbered, revealed in order |
 | `grid` | title (optional) | | `title \| body`, 2 to 6 cards, 2 or 3 columns |
@@ -39,6 +42,9 @@ Common properties on every block: `say:` narration text (drives duration and TTS
 | `image` | file path (relative to the file) or URL | `title`, `caption` | |
 | `chart` | `bar`, `line` or `pie` | `title`, `unit`, `max` | `label \| value` |
 | `number` | `8,760 hours`, `$1.2M`, `42%` | `from`, `label` | |
+| `beat` | one word or short phrase, full screen for about two seconds | | |
+| `tree` | title (optional) | | labels; indent children by two more spaces; one root |
+| `cells` | `array` (row) or `stack` (column) | `title`, `highlight: 3,5-6` (1-based), `index: off` | one value per cell |
 
 ## Narration per item
 
@@ -53,6 +59,17 @@ steps: The handshake
 flow: You -> Wi-Fi -> Bank
   - Wi-Fi :: It goes through the coffee shop's Wi-Fi.
 ```
+
+## Transitions and continuity
+
+`transition: morph` keeps elements with the same text on screen and moves them to their new place. Matching is by
+identical text on flow nodes, grid cards, steps and list items (their box and icon travel with them). Elements that
+are not shared fade out; new ones enter on their own cue inside the next scene. Every morph is certified before it is
+used (see docs/MOTION.md): if no collision-free visible route exists the planner fades, relocates hidden and reveals,
+and `explain check` prints a warning. If nothing is shared, or the endpoints are incompatible, it falls back to a cut
+with a warning. `transition: pan` slides the whole board left; it needs no shared elements and is always safe.
+
+Narration pauses: ` ... ` inside any `say` or item sentence inserts a 0.7 s silence at that point.
 
 ## Layout guarantees
 
