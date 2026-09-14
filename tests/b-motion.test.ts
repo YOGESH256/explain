@@ -169,6 +169,7 @@ test('oracle rejects malformed geometry, mappings, camera scales, times, and end
   assert.equal(checkMotion(raw).ok, false)
 })
 
+const BG = [1, 3, 5].map((i) => parseInt(THEME.bg.slice(i, i + 2), 16)) // scene background, whatever the palette is today
 test('arrow self-reveal paint stays inside the full envelope used by the oracle', async () => {
   const arrow: ResolvedScene = { kind: 'flow', dur: 2, elems: [{ type: 'arrow', id: 'arrow', box: { x: 200, y: 200, w: 200, h: 28 }, from: { x: 200, y: 214 }, to: { x: 400, y: 214 }, enter: 0, solid: true, color: '#ffffff' }] }
   const canvas = new Canvas(W, H)
@@ -177,7 +178,7 @@ test('arrow self-reveal paint stays inside the full envelope used by the oracle'
   const raw = await canvas.toBuffer('raw')
   for (let y = 190; y < 238; y++) for (let x = 170; x < 430; x++) if (x < 200 || x >= 400 || y < 200 || y >= 228) {
     const offset = (y * W + x) * 4
-    assert.deepEqual([...raw.subarray(offset, offset + 3)], [15, 17, 23])
+    assert.deepEqual([...raw.subarray(offset, offset + 3)], BG)
   }
   assert.equal(checkFrame(arrow, 0.001).length, 0)
 })

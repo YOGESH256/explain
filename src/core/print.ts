@@ -15,6 +15,14 @@ export function print(doc: Document): string {
   if (m.icons === false) out.push('icons: off')
   if (m.transitions) out.push(`transitions: ${m.transitions}`)
   if (m.style) out.push(`style: ${m.style}`)
+  if (m.accent) out.push(`accent: ${m.accent}`)
+  if (m.composition) out.push(`composition: ${m.composition}`)
+  if (m.camera) out.push(`camera: ${m.camera}`)
+  if (m.look) out.push(`look: ${m.look}`)
+  if (m.focus) out.push(`focus: ${m.focus}`)
+  if (m.music) out.push(`music: ${m.music}`)
+  if (m.sfx === false) out.push('sfx: off')
+  if (m.voices) out.push(`voices: ${Object.entries(m.voices).map(([k, v]) => `${k}=${v}`).join(', ')}`)
   for (const pdef of m.params ?? []) out.push(`param: ${pdef}`)
   if (out.length) out.push('')
   for (const s of doc.scenes) { out.push(...printScene(s), '') }
@@ -48,8 +56,11 @@ function printScene(s: Scene): string[] {
     case 'quote': L.push(`quote: ${q(s.text)}`); prop('by', s.by); break
     case 'image': L.push(`image: ${s.src}`); prop('title', s.title); prop('caption', s.caption); break
     case 'chart': L.push(`chart: ${s.chart}`); prop('title', s.title); prop('unit', s.unit); prop('max', s.max); s.data.forEach((d, i) => L.push(it(i, `${d.label} | ${d.value}`))); break
-    case 'number': L.push(`number: ${[s.prefix, s.value.toFixed(s.decimals ?? 0), s.suffix].filter(Boolean).join(' ')}`); prop('from', s.from); prop('label', s.label); break
+    case 'number': L.push(`number: ${[s.prefix, s.value.toFixed(s.decimals ?? 0), s.suffix].filter(Boolean).join(' ')}`); prop('from', s.from); prop('label', s.label); prop('over', s.over); break
     case 'beat': L.push(`beat: ${q(s.text)}`); break
+    case 'slate': L.push(`slate: ${q(s.text)}`); prop('sub', s.sub); break
+    case 'reveal': L.push(`reveal: ${q(s.text)}`); prop('sub', s.sub); break
+    case 'dialogue': L.push(`dialogue: ${s.title ? q(s.title) : ''}`.trimEnd()); s.lines.forEach((l) => L.push(item(`${l.speaker}: ${l.text}`))); break
     case 'tree': L.push(`tree: ${s.title ? q(s.title) : ''}`.trimEnd()); s.nodes.forEach((n, i) => L.push(`${'  '.repeat(n.depth + 1)}- ${saysOf(i) ? `${n.label} :: ${saysOf(i)}` : n.label}`)); break
     case 'cells': L.push(`cells: ${s.layout}`); prop('title', s.title); if (s.highlight.length) prop('highlight', ranges(s.highlight)); if (!s.indexed) prop('index', 'off'); s.values.forEach((v, i) => L.push(it(i, v))); break
   }

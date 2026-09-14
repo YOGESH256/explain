@@ -1,0 +1,58 @@
+# Showcase 4: cinematic cut of "The last packet". Widescreen, film look, slow push-ins, tense music ducked
+# under the voice, whoosh on pans, a hit on every beat, a countdown, a dialogue, a typewriter reveal.
+style: neon
+aspect: 2.39:1
+look: film
+camera: push
+focus: blur
+music: tense
+transitions: morph
+voice: kokoro:af_heart
+voices: Cart A=kokoro:af_heart, Cart B=kokoro:am_michael
+
+slate: INT. A KITCHEN — 23:59:58
+  say: Eleven fifty nine and fifty eight seconds.
+
+beat: One left
+  transition: pan
+  say: One left.
+
+number: 2 seconds
+  from: 2
+  over: scene
+  transition: pan
+  label: until the sale ends
+  say: Two seconds until the sale ends ... and two carts are racing for it.
+
+flow: Phone -> Router -> ISP -> Datacenter
+  title: A packet leaves home
+  transition: pan
+  say: A packet leaves the phone.
+  - Phone :: Born in a phone in a kitchen.
+  - Router :: Four milliseconds behind a video call.
+  - ISP :: Out of town on the ISP's fibre.
+  - Datacenter :: Into a building it will never see.
+
+flow: Phone -> Router -> ISP -> Datacenter -> Load balancer -> Server
+  title: Two more doors
+  say: Inside, two more doors.
+  - Load balancer :: A load balancer picks a healthy server.
+  - Server :: And the server opens the packet.
+
+dialogue: Same row, same second
+  transition: pan
+  say: Two carts, one row.
+  - Cart A: Lock row 4471.
+  - Cart B: Lock row 4471.
+  - Cart A: Locked. Charging the card.
+  - Cart B: Waiting ... still waiting.
+
+slate: 23:59:59.7
+  transition: pan
+  sub: 300 milliseconds to spare
+  say: Eleven fifty nine, fifty nine, point seven.
+
+reveal: SOLD OUT
+  transition: pan
+  sub: is what the other cart saw. Same building, same second, one row lock apart.
+  say: Sold out ... is what the other cart saw. Same building, same second, one row lock apart.

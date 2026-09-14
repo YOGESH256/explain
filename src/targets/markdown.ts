@@ -27,6 +27,9 @@ function slide(s: Scene): string {
     case 'chart': return `${s.title ? `## ${s.title}\n\n` : ''}| ${s.data.map((d) => esc(d.label)).join(' | ')} |\n|${s.data.map(() => '---').join('|')}|\n| ${s.data.map((d) => d.value).join(' | ')} |\n`
     case 'number': return `# ${s.prefix ?? ''}${s.value}${s.suffix ? ' ' + s.suffix : ''}\n${s.label ? `\n${s.label}\n` : ''}`
     case 'beat': return `# ${s.text}\n`
+    case 'slate': return `**${s.text.toUpperCase()}**\n${s.sub ? `\n${s.sub}\n` : ''}`
+    case 'reveal': return `## ${s.text}\n${s.sub ? `\n${s.sub}\n` : ''}`
+    case 'dialogue': return `${s.title ? `## ${s.title}\n\n` : ''}${s.lines.map((l) => `**${l.speaker}:** ${l.text}`).join('\n\n')}\n`
     case 'tree': return `${s.title ? `## ${s.title}\n\n` : ''}${s.nodes.map((n) => `${'  '.repeat(n.depth)}- ${n.label}`).join('\n')}\n`
     case 'cells': return `${s.title ? `## ${s.title}\n\n` : ''}| ${s.values.map(esc).join(' | ')} |\n|${s.values.map(() => '---').join('|')}|\n`
   }

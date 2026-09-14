@@ -1,0 +1,48 @@
+# A short tour of the design pass, made with the design pass.
+camera: push
+music: calm
+transitions: morph
+voice: kokoro:af_heart
+
+title: Same engine, better eyes
+  sub: What changed in the design pass
+  say: Same engine, better eyes. Here is what changed in the design pass, shown in the design pass.
+
+grid: Three faces, one voice
+  say: First, type. Three bundled open fonts replace whatever your computer had.
+  - Fraunces | for display moments, tracked tight :: Fraunces for display moments.
+  - Inter | for everything you read :: Inter for everything you read.
+  - JetBrains Mono | for code, slates and cells :: JetBrains Mono for code, slates and cells.
+
+number: 10 roles
+  label: display, headline, title, subtitle, body, strong, label, caption, mono, quote
+  say: Ten type roles, one scale. Every piece of text knows what it is, and headlines shrink last.
+
+compare: Before | After
+  say: Second, composition.
+  - Everything centred | Editorial: left-anchored, an accent rule, air on the right :: Before, everything sat dead centre. After, display blocks anchor left with an accent rule.
+  - Boxes with 1px strokes | Fills, no strokes, one ring on the spoken item :: Before, boxes with thin strokes. After, fills, no strokes, and one ring on the item being spoken about.
+  - One accent | Two accents, sides and speakers get their own hue :: Before, one accent. After, two, so sides and speakers read apart.
+  - Content hugging the title | Content centred in the band below it :: And content centres in the band below its title.
+
+flow: Headline -> Body -> Arrows
+  title: Motion has a hierarchy now
+  say: Third, motion.
+  - Headline :: Headlines settle slowly, in eight tenths of a second.
+  - Body :: Body text follows in half.
+  - Arrows :: And arrows draw only after both ends have landed.
+
+callout: Every palette now passes a contrast test: text at 7 to 1, muted at 4.5, accents at 3. The test caught one of my own colours and made me fix it.
+  title: Checked, not guessed
+  say: Fourth, colour. Every palette passes a contrast test. It caught one of my own colours and made me fix it.
+
+table: What did not change
+  say: And what did not change.
+  - Guarantee | Still holds :: The layout guarantee still holds.
+  - Nothing overlaps | Solver, not taste :: Nothing overlaps, by the solver, not by taste.
+  - Every frame verified | Camera drift included :: Every frame is still verified, camera drift included.
+  - One text file | Video, web, slides :: And one text file still gives you video, web page and slides.
+
+beat: Better eyes.
+  transition: pan
+  say: Better eyes.

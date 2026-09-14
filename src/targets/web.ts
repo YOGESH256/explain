@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ResolvedScene } from '../core/types.js'
+import { fontFaceCss } from '../core/fonts-node.js'
 import { THEMES } from '../core/types.js'
 const run = promisify(execFile)
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -45,6 +46,7 @@ export async function renderWeb(scenes: ResolvedScene[], out: string, title: str
   const theme = THEMES[scenes[0]?.theme ?? 'dark']
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title>
 <style>
+${fontFaceCss()}
 :root{--bg:${theme.bg};--fg:${theme.text};--muted:${theme.muted};--accent:${theme.accent};--card:${theme.card};--stroke:${theme.cardStroke}}
 *{box-sizing:border-box}
 html,body{height:100%}

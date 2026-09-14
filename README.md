@@ -58,8 +58,9 @@ number: 8,760 hours
   label: A year of keeping the lights on
 ```
 
-16 blocks: title, flow, zoom, steps, compare, grid, table, code, timeline, equation, callout, quote, list, image,
-chart, number. Headers: theme, aspect (16:9, 9:16, 1:1), lang, voice, background, icons, param. Icons appear on
+22 blocks: title, flow, zoom, steps, compare, grid, table, code, timeline, equation (TeX), callout, quote, list,
+image, chart, number, beat, tree, cells, slate, reveal, dialogue. Transitions morph or pan between scenes; film look,
+camera drift, procedural music and effects are headers. Bundled Inter, Fraunces and JetBrains Mono, four style playbooks. Headers: theme, aspect (16:9, 9:16, 1:1), lang, voice, background, icons, param. Icons appear on
 flow nodes and cards from their words. `- item :: sentence` gives an item its own narration; it is revealed and
 highlighted while that sentence plays. Full reference: `docs/DSL.md`.
 

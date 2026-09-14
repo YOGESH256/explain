@@ -5,7 +5,8 @@ import { Canvas } from 'skia-canvas'
 import type { ResolvedScene } from '../core/types.js'
 import { W, H } from '../core/types.js'
 import { drawScene, drawMotion, sceneAlpha, cameraAt, progress, FADE, type MotionPath } from '../core/draw.js'
-import { timeline } from '../core/timeline.js'
+import { timeline, totalDuration } from '../core/timeline.js'
+import { musicBed, sfxFile, type Mood } from '../tts/sound.js'
 import { checkFrame } from '../core/verify.js'
 const run = promisify(execFile)
 const compress = promisify(deflate)
@@ -87,7 +88,7 @@ export function createVideoFrameRenderer(preview = false, format: 'raw' | 'png' 
 /** Every time-dependent input consumed by drawScene; used only within one immutable scene. */
 function frameKey(scene: ResolvedScene, t: number) {
   const focused = scene.elems.find(e => e.focus && t >= e.focus[0] && t < e.focus[1])?.item ?? -1
-  return JSON.stringify([sceneAlpha(t, scene.dur, (scene as any).__fadeIn ?? true, !scene.transition), cameraAt(scene, t), focused, scene.elems.map(e => progress(e, t))])
+  return JSON.stringify([sceneAlpha(t, scene.dur, (scene as any).__fadeIn ?? true, !scene.transition), cameraAt(scene, t), focused, scene.elems.map(e => ((e.type === 'number' || e.type === 'text') && e.span ? Math.min(1, Math.max(0, (t - e.enter) / e.span)) : progress(e, t)))])
 }
 
 export async function renderVideo(
@@ -196,16 +197,52 @@ export async function renderVideo(
   }
 }
 
-/** Mix per-scene narration clips at their scene offsets and mux into the silent video. */
-export async function muxAudio(scenes: ResolvedScene[], silent: string, out: string) {
+/**
+ * Mix narration (at scene offsets), an optional music bed ducked under speech, and sound effects (whoosh on pans,
+ * hit on beats), then mux into the silent video. All offsets come from the shared timeline.
+ */
+export async function muxAudio(scenes: ResolvedScene[], silent: string, out: string, opts: { music?: 'none' | Mood; sfx?: boolean } = {}) {
+  const tl = timeline(scenes)
   const clips: { file: string; at: number }[] = []
-  let t = 0
-  for (const e of timeline(scenes)) { const s = e.scene; if (s.audio) clips.push({ file: s.audio.file, at: e.start + FADE }); t = e.transition?.end ?? e.end }
-  if (!clips.length) { await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', out]); return }
-  const inputs = clips.flatMap((c) => ['-i', c.file])
-  const delayed = clips.map((c, i) => `[${i + 1}:a]aresample=48000,adelay=${Math.round(c.at * 1000)}|${Math.round(c.at * 1000)}[a${i}]`).join(';')
-  const mix = clips.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${clips.length}:normalize=0,apad[aout]`
-  await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, ...inputs, '-filter_complex', `${delayed};${mix}`,
+  const cues: { file: string; at: number }[] = []
+  for (const e of tl) {
+    const s = e.scene
+    if (s.audio) clips.push({ file: s.audio.file, at: e.start + FADE })
+    if (opts.sfx !== false) {
+      for (const c of s.sfx ?? []) cues.push({ file: await sfxFile(c.kind), at: e.start + c.at })
+      if (e.transition && s.transition?.kind === 'pan') cues.push({ file: await sfxFile('whoosh'), at: e.transition.start - 0.1 })
+    }
+  }
+  const total = totalDuration(scenes)
+  const music = opts.music && opts.music !== 'none' ? await musicBed(opts.music, total) : undefined
+  if (!clips.length && !music && !cues.length) { await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', out]); return }
+
+  const inputs: string[] = [], parts: string[] = []
+  let n = 1
+  const add = (file: string) => { inputs.push('-i', file); return n++ }
+  const ms = (t: number) => Math.round(Math.max(0, t) * 1000)
+  // narration bus
+  const narIdx = clips.map((c) => ({ i: add(c.file), at: c.at }))
+  narIdx.forEach(({ i, at }, k) => parts.push(`[${i}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms(at)}|${ms(at)}[n${k}]`))
+  const narBus = narIdx.length ? (narIdx.length > 1 ? `${narIdx.map((_, k) => `[n${k}]`).join('')}amix=inputs=${narIdx.length}:normalize=0[nar]` : `[n0]acopy[nar]`) : `anullsrc=r=48000:cl=stereo[nar]`
+  parts.push(narBus)
+  // music bus, ducked by narration
+  const buses = ['[nar]']
+  if (music) {
+    const mi = add(music)
+    parts.push(`[${mi}:a]aformat=channel_layouts=stereo,atrim=0:${total.toFixed(3)},afade=t=out:st=${Math.max(0, total - 2.5).toFixed(3)}:d=2.5,volume=0.5[mus]`)
+    parts.push(`[nar]asplit=2[narA][narB]`, `[mus][narB]sidechaincompress=threshold=0.015:ratio=10:attack=40:release=500:makeup=1[musd]`)
+    buses[0] = '[narA]'; buses.push('[musd]')
+  }
+  // sfx bus
+  if (cues.length) {
+    const sfxIdx = cues.map((c) => ({ i: add(c.file), at: c.at }))
+    sfxIdx.forEach(({ i, at }, k) => parts.push(`[${i}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms(at)}|${ms(at)}[s${k}]`))
+    parts.push(sfxIdx.length > 1 ? `${sfxIdx.map((_, k) => `[s${k}]`).join('')}amix=inputs=${sfxIdx.length}:normalize=0[sfx]` : `[s0]acopy[sfx]`)
+    buses.push('[sfx]')
+  }
+  parts.push(`${buses.join('')}amix=inputs=${buses.length}:normalize=0,apad,atrim=0:${total.toFixed(3)}[aout]`)
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, ...inputs, '-filter_complex', parts.join(';'),
     '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', out])
 }
 

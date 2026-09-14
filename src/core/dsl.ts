@@ -1,9 +1,9 @@
 import type { Scene, Document, DocMeta, Segment, TransitionKind } from './types.js'
-import { STYLES } from './types.js'
+import { STYLES, ACCENTS } from './types.js'
 import { DEFAULT_META, ASPECTS } from './types.js'
 
-const SCENE_KINDS = new Set(['title', 'compare', 'flow', 'zoom', 'callout', 'list', 'equation', 'timeline', 'steps', 'grid', 'code', 'table', 'quote', 'image', 'chart', 'number', 'beat', 'tree', 'cells'])
-const HEADER_KEYS = new Set(['theme', 'aspect', 'lang', 'voice', 'font', 'param', 'background', 'icons', 'transitions', 'style'])
+const SCENE_KINDS = new Set(['title', 'compare', 'flow', 'zoom', 'callout', 'list', 'equation', 'timeline', 'steps', 'grid', 'code', 'table', 'quote', 'image', 'chart', 'number', 'beat', 'tree', 'cells', 'slate', 'reveal', 'dialogue'])
+const HEADER_KEYS = new Set(['theme', 'aspect', 'lang', 'voice', 'font', 'param', 'background', 'icons', 'transitions', 'style', 'camera', 'look', 'focus', 'music', 'sfx', 'voices', 'composition', 'accent'])
 
 export class DslError extends Error {
   constructor(public line: number, msg: string) { super(`line ${line}: ${msg}`) }
@@ -177,11 +177,23 @@ export function parseDocument(src: string): Document {
         if (!r.head) throw new DslError(r.line, 'beat needs a word or short phrase')
         scenes.push({ kind: 'beat', text: unq(r.head), ...base }); break
       }
+      case 'slate': scenes.push({ kind: 'slate', text: unq(r.head), sub: opt('sub'), ...base }); break
+      case 'reveal': scenes.push({ kind: 'reveal', text: unq(r.head), sub: opt('sub'), ...base }); break
+      case 'dialogue': {
+        if (r.items.length < 2) throw new DslError(r.line, 'dialogue needs at least two "- Speaker: line" items')
+        const lines = r.items.map((it) => { const m = it.match(/^([^:]{1,24}):\s*(.+)$/); if (!m) throw new DslError(r.line, `dialogue line must be "Speaker: text", got "${it}"`); return { speaker: m[1].trim(), text: unq(m[2]) } })
+        // Each line is its own spoken segment, in the speaker's voice (from the `voices:` header) when known.
+        const segs: Segment[] = intro ? [{ text: intro }] : []
+        lines.forEach((l, i) => segs.push({ text: l.text, item: i, voice: meta.voices?.[l.speaker] }))
+        const ps = withPauses(segs)
+        scenes.push({ kind: 'dialogue', title: opt('title'), lines, ...base, say: ps.map((x) => x.text).join(' '), segments: ps }); break
+      }
       case 'number': {
         const m = unq(r.head).match(/^([^\d\-+.]*)\s*([-+]?[\d,]*\.?\d+)\s*(.*)$/)
         if (!m) throw new DslError(r.line, 'number needs a value, e.g. "number: 8,760 hours" or "number: $1.2M"')
         const value = parseFloat(m[2].replace(/,/g, '')), decimals = (m[2].split('.')[1] ?? '').length
-        scenes.push({ kind: 'number', value, decimals, prefix: m[1].trim(), suffix: m[3].trim(), from: r.props.from ? parseFloat(r.props.from) : undefined, label: opt('label'), ...base }); break
+        const over = r.props.over === 'scene' ? 'scene' as const : r.props.over ? parseFloat(r.props.over) : undefined
+        scenes.push({ kind: 'number', value, decimals, prefix: m[1].trim(), suffix: m[3].trim(), from: r.props.from ? parseFloat(r.props.from) : undefined, label: opt('label'), over, ...base }); break
       }
     }
   }
@@ -194,6 +206,14 @@ function setMeta(meta: DocMeta, k: string, v: string, ln: number) {
   else if (k === 'background') { if (!['plain', 'soft', 'grid', 'dots'].includes(v)) throw new DslError(ln, 'background must be plain, soft, grid or dots'); meta.background = v as DocMeta['background'] }
   else if (k === 'icons') { if (!['on', 'off', 'true', 'false'].includes(v)) throw new DslError(ln, 'icons must be on or off'); meta.icons = v === 'on' || v === 'true' }
   else if (k === 'transitions') meta.transitions = parseTransition(v, ln).kind
+  else if (k === 'accent') { if (!(v in ACCENTS) && !/^#[0-9a-fA-F]{6}$/.test(v)) throw new DslError(ln, `accent must be one of ${Object.keys(ACCENTS).join(', ')} or a #rrggbb colour`); meta.accent = v }
+  else if (k === 'composition') { if (!['editorial', 'centered'].includes(v)) throw new DslError(ln, 'composition must be editorial or centered'); meta.composition = v as DocMeta['composition'] }
+  else if (k === 'camera') { if (!['static', 'push', 'pull', 'breathe'].includes(v)) throw new DslError(ln, 'camera must be static, push, pull or breathe'); meta.camera = v as DocMeta['camera'] }
+  else if (k === 'look') { if (!['clean', 'film'].includes(v)) throw new DslError(ln, 'look must be clean or film'); meta.look = v as DocMeta['look'] }
+  else if (k === 'focus') { if (!['dim', 'blur'].includes(v)) throw new DslError(ln, 'focus must be dim or blur'); meta.focus = v as DocMeta['focus'] }
+  else if (k === 'music') { if (!['none', 'tense', 'warm', 'epic', 'calm'].includes(v)) throw new DslError(ln, 'music must be none, tense, warm, epic or calm'); meta.music = v as DocMeta['music'] }
+  else if (k === 'sfx') { if (!['on', 'off'].includes(v)) throw new DslError(ln, 'sfx must be on or off'); meta.sfx = v === 'on' }
+  else if (k === 'voices') { meta.voices = Object.fromEntries(v.split(',').map((pair) => { const m = pair.trim().match(/^([^=]+)=(.+)$/); if (!m) throw new DslError(ln, 'voices must look like "Ana=kokoro:af_heart, Ben=kokoro:am_michael"'); return [m[1].trim(), m[2].trim()] })) }
   else if (k === 'style') { if (!(v in STYLES)) throw new DslError(ln, `style must be one of ${Object.keys(STYLES).join(', ')}`); meta.style = v }
   else if (k === 'param') {
     if (!/^[A-Za-z_]\w*\s*=\s*-?[\d.]+\s*\[\s*-?[\d.]+\s*\.\.\s*-?[\d.]+\s*\](\s*step\s+[\d.]+)?$/.test(v)) throw new DslError(ln, 'param must look like "name = 3 [2..5] step 1"')

@@ -20,12 +20,12 @@ export function syncToCues(s: ResolvedScene): ResolvedScene {
     lastEnd = cue ? FADE + cue.end : enter + ENTER_DUR
   }
   // Every element must finish entering and be seen before the fade-out; narrate() may extend dur further.
-  const lastEnter = Math.max(...s.elems.map((e) => e.enter))
-  s.dur = Math.max(s.dur, lastEnter + ENTER_DUR + 1.0)
+  const lastEnd2 = Math.max(...s.elems.map((e) => e.enter + (e.enterDur ?? ENTER_DUR)))
+  s.dur = Math.max(s.dur, lastEnd2 + 1.0)
   return s
 }
 
 /** Elements that never fully appear before the scene fades out. Empty means every element gets its moment. */
 export function unseenElements(s: ResolvedScene): string[] {
-  return s.elems.filter((e) => e.enter >= 0 && e.enter + ENTER_DUR > s.dur - FADE).map((e) => e.id)
+  return s.elems.filter((e) => e.enter >= 0 && e.enter + (e.enterDur ?? ENTER_DUR) > s.dur - FADE).map((e) => e.id)
 }

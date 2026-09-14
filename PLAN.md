@@ -137,6 +137,9 @@ Three inputs merged: the quality list (sync, continuity, richer visuals), the re
 and the OpenMontage read (agent-first distribution, style playbooks; AGPL, so ideas only, never code).
 
 ## Done today (terminal 1)
+- Cinematic batch: `aspect: 2.39:1`, `look: film` (vignette + grain), `focus: blur`, `camera:` drift, `slate:`, `reveal:`,
+  `dialogue:`, countdowns, procedural music with ducking, sfx. Showcase: `examples/showcase/last-packet-trailer.explain`.
+  Cost: camera drift defeats the frame cache (every frame unique, ~5 fps render); optimisation noted under C.
 - K first batch: icons, image, bar/line/pie charts, count-up number, backgrounds. The verifier caught a real 4 px
   overlap (line-chart value label vs point marker) during development, exactly as designed.
 - Speech sync: `- item :: spoken sentence` in the DSL; one clip per sentence; items reveal at their cue and the rest
@@ -153,7 +156,7 @@ Decision: same node text in consecutive `flow`/`zoom`/`steps` scenes = same elem
 opts in. No safe visible route → fade, relocate hidden, reveal, and `check` warns.
 - [x] Wire `planSceneMorph` into the normal timeline (video + web), narration offsets defined once (`src/core/timeline.ts`, `src/core/transitions.ts`; `transition: morph|pan` in the DSL)
 - [x] Wide-canvas camera: `transition: pan` slides the board between scenes (rigid common translation, safe by construction). Free 2-D board placement: open
-- [ ] Transition library with a one-line safety argument each: arrow draw-on, code typewriter, number count-up, wipe, slide-in from an empty lane
+- [x] Typewriter `reveal:`, count-down/up over a span (`over:`), camera drift `camera: push|pull|breathe` (one similarity per frame). Wipe and slide-in from an empty lane: open
 - [x] `beat:` block (one word or number full screen), pause marks in narration (`...`)
 - [x] Verification report: `report.html` per build with frames checked, collisions (0), motion certificates
 Acceptance: morph example at 60 fps, 0 violations; report ships with every build.
@@ -169,9 +172,9 @@ Acceptance: morph example at 60 fps, 0 violations; report ships with every build
 Acceptance: each block has an example, a slide PNG reviewed, tests, and 0 violations at 30 fps.
 
 ### L. Sound  — owns `src/tts/`, `src/targets/video.ts` audio graph
-- [ ] Music bed with ducking under speech, 4 royalty-free tracks by mood, `music:` header
-- [ ] Sound effects on reveal and camera move, `sfx: off` to disable
-- [ ] Two voices for `compare` (dialogue), `voice:` per side
+- [x] Music bed with ducking under speech: procedural beds (`music: tense|warm|epic|calm`, synthesized by ffmpeg, no samples or licences), sidechain compression under narration
+- [x] Sound effects: whoosh on pans, hit on beats, `sfx: off` to disable (tick generated, unused yet)
+- [x] `dialogue:` block with a voice per speaker (`voices:` header); each line is its own clip in that voice
 - [ ] Voice cloning (local, consent gate) via Indic Parler-TTS description or a cloning model
 - [ ] Tamil/Marathi via ungated AI4Bharat Indic-TTS (FastPitch + HiFi-GAN, MIT) as fallback to Parler-TTS
 - [ ] Word-level timing via whisper (MIT) for karaoke captions; keep per-sentence clips as the exact source of truth
@@ -193,6 +196,18 @@ Acceptance: each block has an example, a slide PNG reviewed, tests, and 0 violat
 - [ ] Client-only web app: WebCodecs video export, kokoro-js narration, ffmpeg.wasm fallback
 - [ ] Accessibility by construction: minimum contrast and font size as solver rules; reading-time rule
 - [ ] CI: fast deterministic suite on every push; browser and TTS suites behind explicit provisioning
+
+### O. Design system  — owns `src/core/fonts.ts`, `src/core/fonts-node.ts`, palettes in `src/core/types.ts`, roles in `src/core/layout.ts`
+- [x] Bundled fonts (Inter, Fraunces, JetBrains Mono; OFL), registered with skia and embedded in the web player
+- [x] Type roles with a scale, tracking and line height; headline roles shrink last
+- [x] Palettes with a second accent; WCAG contrast test (text 7:1, muted 4.5:1, accents 3:1)
+- [x] Fewer strokes: filled nodes, cards, bubbles; focus ring on the spoken item; compare sides in accent / accent2
+- [x] Editorial composition (default): left-anchored display blocks with an accent rule; `composition: centered` to opt out
+- [x] Motion hierarchy: headlines settle in 0.8 s, arrows draw after their nodes land
+- [x] Content centred in the band below a title
+- [ ] Palettes derived from references, not invented (a reference board per style)
+- [ ] Icon scale variation and filled variants; Hindi and other-language icon keywords
+- [ ] Editorial variants for chart, table and grid (asymmetric weight, a big number beside a small chart)
 
 ### H (unchanged): benchmark against Code2Video/OmniManim frames, paper draft.
 

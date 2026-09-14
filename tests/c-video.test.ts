@@ -26,60 +26,68 @@ const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 // Frame zero is deliberately blank (scene fade); also hash entrances and settled content in EVERY scene.
 const goldens: Record<string, { zero: string; visible: string }> = {
   "aspect/light-portrait.explain": {
-    "zero": "bf79b5ce095b273875975267e9adc6910cadab58ad7891446cec18b3bd0dac40",
-    "visible": "9340c122cd92fcdbf6214ce4fd1912e6be70edaab2a16207e83c90d0ad0868ed"
+    "zero": "397bf26fa2941d8cb8dd525f1d11bb5c5e341c43c92062fdc82bdc2fd53e6db1",
+    "visible": "48a54ad7eed56a57dc9253845790facbd74f570c4c6ebd079c534a5173cd86ba"
   },
   "blocks-tour.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "9f5eb069fe2d0c93f38604c86c166c410843bd62b87696cf9a58eb376498424f"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "273b1f1634c82f9b49ea095571c24cff8ac10d708ba920fc890d4d96c28b06eb"
   },
   "como-funciona-https.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "94ea908b4b25cf85460cb0eb1153e4d3ba578e97ccc9150308c8610e90db591e"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "97cde5333d663fc04c1127afc4d04610df8250a584a7a3c280ee2274fd728553"
   },
   "continuity.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "c00fc0f76da49bb5f380c691576fac19c5ad1f6b7f24cd7eac4bb5354457e141"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "468bbe35004ddab97feee822401e539e71fdd0e71af6cd24efff673c81a3578f"
   },
   "dns-hindi.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "d659f60a9b275019baf0949750f0ce53fef97cc3be738340d4b775c30a65543f"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "c291b70c06d479726bf99cf3de2ae6cc142a3c8848b9bb91264102d7558b5a13"
   },
   "how-dns-works.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "af1724c49047a56d50a33324cb1914cac65778ad3e36f5f9965e842001bb1e43"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "2fe85a01fa939260953871d696a445955953a35cb163928f738dbc1def3102ac"
   },
   "how-https-works.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "85a851b4c6a475986b12016df08c38a738a50c9b0789aefd03cd9a5958520ae2"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "1a8f7769802565683a0c4e2a4f0ed7046061592c1535d0d967660f83bbb0f353"
   },
   "rest-vs-graphql.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "478c4e7919a1f3bbb40d525b37c4836604f0b5d5530867f9d40f3859a52165be"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "51a0beb819c909dda272147ada8f9f36438f58a74a4e5b1eadca2454ce484b93"
+  },
+  "showcase/design-pass.explain": {
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "45fa96ff880fefb315a4f1dcdd263fc6d154ec7cc020d3c52d35a29c9001d259"
+  },
+  "showcase/last-packet-trailer.explain": {
+    "zero": "df99d008271b1f0c985f31e9a89d46235c86c467f7f25f78bbbf755f576abe6b",
+    "visible": "26a9769edd301e647fc714d85ddef91d665b9f5c8e6e673f91f6d0ce3d20a723"
   },
   "showcase/paani-ka-chakra.explain": {
     "zero": "bad418caa9820b84a7c7554bb5a17794c5d56df4c680409190629e84ead4108a",
-    "visible": "d10811e18947b07f5b77b26e693c249c7fa8b71b8cf1c2c26696d91ebf1ed8d5"
+    "visible": "cbfae4653d0109a67c9f433e12b8f6e157a9ae2dabbfe3f707572178f6ee5492"
   },
   "showcase/quarterly-update.explain": {
     "zero": "38cf0e581c44d17bccc3e502bba3507b52246f3379812c6b8a04c7dc48cfd096",
-    "visible": "b3eef619707d2971b1160b6d7f364c7123c4ba9f2c79036557dd1add3fa07078"
+    "visible": "b051297a2991bfcca6a81540a06bede582e15a2d4e8b11e8e0cc96527b830cff"
   },
   "showcase/the-last-packet.explain": {
     "zero": "a3286df893e6f0f61eb580ba0868f7a7e4892341d40f17223e49c9adcbc2f3ce",
-    "visible": "73a5745c39481dd67abf169f1c55d97282df8d61d82dfdebbd4de9231fc3482f"
+    "visible": "495bb85520d4859c676f45df5f9d6154165fd6e575221ff21dd957f7be042513"
   },
   "stress.explain": {
-    "zero": "00fe8e33ddd4faec5a7295eaf29bd44a12128ca016ee16326f26004c967783e8",
-    "visible": "e96e618e9c066f46594e864646ba4e338241a1f9d29f55afe7281545dbb49ecd"
+    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
+    "visible": "9617b4c6b6170077ed2a42028af1bfde85e4faed1915294f8c50f8518c51d028"
   },
   "structures.explain": {
     "zero": "d4c80561156fa1e7015887b9f9fed9610dd88d0b7ba949e39af9b90137adbf12",
-    "visible": "07bf2978e5a6d957cfbe7ab092a89985168bd2eeb0d58ffeb21e252d39321940"
+    "visible": "26d00f0845ada7174105abf4cc4591fb2d6db7ed8dc2a69799d16577b8653928"
   },
   "visual-tour.explain": {
-    "zero": "d0195de25d5cc1941a5bcea6db6810050ab3ef9bebe52d0120bc172bfc089764",
-    "visible": "3deaf5cf0aaf749c12f2f8977eba39c23cb4fc1f335aa015c839c537a27adce4"
+    "zero": "d2ed9123a3527ffbceb0dfa14edf07c1c82df04842950950cd3224b30221a059",
+    "visible": "dfd43935c2d1be6db130ef1dede9807bc8d1bc804082094139c8fad551c14e8f"
   }
 }
 

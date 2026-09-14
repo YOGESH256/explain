@@ -9,12 +9,20 @@ indented `- item` lines are items. `#` starts a comment (except inside `code` it
 | key | values | effect |
 |---|---|---|
 | `theme` | `dark` (default), `light` | palette |
-| `aspect` | `16:9` (default), `9:16`, `1:1` | frame size 1920x1080, 1080x1920, 1080x1080 |
+| `composition` | `editorial` (default), `centered` | editorial: left-anchored display blocks with an accent rule, asymmetric; centered: symmetric |
+| `camera` | `static` (default), `push`, `pull`, `breathe` | slow camera drift on every scene (zooms keep their own move) |
+| `look` | `clean` (default), `film` | vignette and grain |
+| `focus` | `dim` (default), `blur` | how non-spoken items recede during sync |
+| `music` | `none` (default), `tense`, `warm`, `epic`, `calm` | procedural music bed, ducked under narration |
+| `sfx` | `on` (default), `off` | whoosh on pans, hit on beats |
+| `voices` | `Ana=kokoro:af_heart, Ben=kokoro:am_michael` | voice per speaker for `dialogue` |
+| `aspect` | `16:9` (default), `9:16`, `1:1`, `2.39:1` | frame size 1920x1080, 1080x1920, 1080x1080, 1920x804 (widescreen) |
 | `lang` | BCP-47 tag, e.g. `hi` | narration language and font choice (workstream E) |
 | `voice` | engine voice id, e.g. `say:Samantha` | default narration voice |
 | `font` | font family | overrides the sans font |
 | `background` | `soft` (default), `plain`, `grid`, `dots` | page background |
 | `icons` | `on` (default), `off` | automatic icons on flow nodes and grid cards, from keywords; force one with `@name` (Lucide names) |
+| `accent` | `amber` (default), `coral`, `teal`, `sky`, `lime`, `rose`, `violet`, `mono`, or `#rrggbb` | the document's accent colour; the second accent and soft tints follow |
 | `style` | `chalk`, `paper`, `neon`, `kids` | whole palette and font playbook; overrides `theme` |
 | `transitions` | `cut` (default), `morph`, `pan` | default transition between every pair of scenes |
 | `param` | `hops = 3 [2..5] step 1` (repeatable) | explorable slider; `{hops}` anywhere in the text is replaced by its value; the web player re-solves live |
@@ -41,8 +49,11 @@ Common properties on every block: `say:` narration text (drives duration and TTS
 | `quote` | text | `by` | |
 | `image` | file path (relative to the file) or URL | `title`, `caption` | |
 | `chart` | `bar`, `line` or `pie` | `title`, `unit`, `max` | `label \| value` |
-| `number` | `8,760 hours`, `$1.2M`, `42%` | `from`, `label` | |
+| `number` | `8,760 hours`, `$1.2M`, `42%` | `from`, `label`, `over: 3` or `over: scene` (count duration; `from` above the value gives a countdown) | |
 | `beat` | one word or short phrase, full screen for about two seconds | | |
+| `slate` | location card, rendered uppercase mono: `INT. DATACENTER — 23:59` | `sub` | |
+| `reveal` | text typed out character by character | `sub` | |
+| `dialogue` | title (optional) | | `Speaker: line`; each line spoken in that speaker's voice |
 | `tree` | title (optional) | | labels; indent children by two more spaces; one root |
 | `cells` | `array` (row) or `stack` (column) | `title`, `highlight: 3,5-6` (1-based), `index: off` | one value per cell |
 
@@ -71,6 +82,31 @@ with a warning. `transition: pan` slides the whole board left; it needs no share
 
 Narration pauses: ` ... ` inside any `say` or item sentence inserts a 0.7 s silence at that point.
 
+## Cinematic recipe
+
+```
+aspect: 2.39:1
+look: film
+camera: push
+focus: blur
+music: tense
+transitions: morph
+voices: Ana=kokoro:af_heart, Ben=kokoro:am_michael
+
+slate: INT. DATACENTER — 23:59:58
+beat: One left
+number: 0 seconds
+  from: 2
+  over: scene
+dialogue: Same row
+  - Ana: Lock row 4471.
+  - Ben: Waiting ...
+reveal: SOLD OUT
+```
+
+See `examples/showcase/last-packet-trailer.explain`. Camera drift, vignette, grain and blur are paint or similarity
+transforms only, so every layout and motion guarantee still holds; the verifier runs with the drifted camera.
+
 ## Layout guarantees
 
 Every block is solved by the constraint engine: nothing leaves the safe area, siblings never overlap,
@@ -94,3 +130,11 @@ code: The loop
   -     if xs[mid] == target:
   -         return mid
 ```
+
+## Type system
+
+Three bundled open fonts (SIL OFL): Inter for text, Fraunces for display moments, JetBrains Mono for code and
+slates. Every text element has a role from `src/core/fonts.ts` (display, headline, title, subtitle, body, strong,
+label, caption, mono, quote) with its own size range, weight, tracking and line height. The solver shrinks from
+the preferred size toward the minimum; headline roles give way last. Style playbooks may swap the text or display
+face. Palettes are checked for WCAG contrast in `tests/o-design.test.ts`.

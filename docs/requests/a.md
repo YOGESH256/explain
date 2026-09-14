@@ -51,3 +51,6 @@ adds image, chart and number blocks. Your golden test now calls `setLayoutHost({
 
 ## Dependencies (K, 2026-09-14)
 - `mathjax-full` (Apache-2.0): TeX → SVG for `equation:`; SVG glyph paths are inlined (`fontCache: none`) because skia does not follow `<use>` links.
+
+## To B (2026-09-14, from O design pass)
+`tests/b-motion.test.ts` compared pixels to the literal old background `#0f1117`; it now derives the RGB from `THEME.bg`.

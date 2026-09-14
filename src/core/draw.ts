@@ -20,12 +20,22 @@ const easeInOut = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p 
 /** 0..1 entrance progress of an element at scene-time t. */
 export function progress(e: Elem, t: number): number {
   if (e.enter < 0) return 1
-  return easeOut(clamp01((t - e.enter) / ENTER_DUR))
+  return easeOut(clamp01((t - e.enter) / (e.enterDur ?? ENTER_DUR)))
 }
+/** paint-time state: which item is being spoken about (set by drawScene) */
+let FOCUSED: number | undefined
+let THEME_ACCENT = THEME.accent
 /** Entrance = scale about own centre from 0.9 to 1: the animated box is always INSIDE the final box. */
 export function enterScale(p: number) { return 0.9 + 0.1 * p }
 
 export function cameraAt(s: ResolvedScene, t: number): Camera {
+  const base = baseCamera(s, t)
+  if (!s.drift) return base
+  // slow drift: multiply the scene camera's scale about the same centre (still one positive similarity per frame)
+  const u = s.dur > 0 ? clamp01(t / s.dur) : 1
+  return { ...base, scale: base.scale * (s.drift.from + (s.drift.to - s.drift.from) * u) }
+}
+function baseCamera(s: ResolvedScene, t: number): Camera {
   const { w, h } = s.size ?? { w: W, h: H }
   if (!s.camera) return { x: w / 2, y: h / 2, scale: 1 }
   const { from, to, t0, t1 } = s.camera
@@ -63,8 +73,14 @@ function drawElem(ctx: CanvasRenderingContext2D, e: Elem, p: number, paintScale 
     case 'text': {
       ctx.font = fontStr(e.weight, e.size, e.font); ctx.fillStyle = e.color
       ctx.textBaseline = 'top'; ctx.textAlign = e.align
-      const lh = e.size * LINE_HEIGHT, x = e.align === 'center' ? e.box.x + e.box.w / 2 : e.box.x
-      e.lines.forEach((ln, i) => ctx.fillText(ln, x, e.box.y + i * lh + (lh - e.size) / 2))
+      ;(ctx as any).letterSpacing = `${(e.tracking ?? 0) * e.size}px`
+      const lh = e.size * (e.lineHeight ?? LINE_HEIGHT), x = e.align === 'center' ? e.box.x + e.box.w / 2 : e.box.x
+      let budget = e.span ? Math.floor(p * e.lines.reduce((a, l) => a + l.length, 0)) : Infinity
+      e.lines.forEach((ln, i) => {
+        const shown = budget >= ln.length ? ln : ln.slice(0, Math.max(0, budget)); budget -= ln.length
+        if (shown) ctx.fillText(shown + (e.span && budget < 0 && p < 1 ? '▌' : ''), x, e.box.y + i * lh + (lh - e.size) / 2)
+      })
+      ;(ctx as any).letterSpacing = '0px'
       break
     }
     case 'line': {
@@ -81,9 +97,11 @@ function drawElem(ctx: CanvasRenderingContext2D, e: Elem, p: number, paintScale 
     }
     case 'number': {
       const v = e.from + (e.value - e.from) * p
-      ctx.font = fontStr(e.weight, e.size, e.font); ctx.fillStyle = e.color; ctx.textBaseline = 'top'; ctx.textAlign = 'center'
-      const lh = e.size * LINE_HEIGHT
-      ctx.fillText(`${e.prefix}${fmtNumber(v, e.decimals)}${e.suffix}`, e.box.x + e.box.w / 2, e.box.y + (lh - e.size) / 2)
+      ctx.font = fontStr(e.weight, e.size, e.font); ctx.fillStyle = e.color; ctx.textBaseline = 'top'; ctx.textAlign = e.align ?? 'center'
+      ;(ctx as any).letterSpacing = `${-0.02 * e.size}px`
+      const lh = e.size * (e.lineHeight ?? LINE_HEIGHT)
+      ctx.fillText(`${e.prefix}${fmtNumber(v, e.decimals)}${e.suffix}`, e.align === 'left' ? e.box.x : e.box.x + e.box.w / 2, e.box.y + (lh - e.size) / 2)
+      ;(ctx as any).letterSpacing = '0px'
       break
     }
     case 'path': {
@@ -124,20 +142,46 @@ export function drawScene(ctx: CanvasRenderingContext2D, s: ResolvedScene, t: nu
   ctx.translate(w / 2, h / 2); ctx.scale(cam.scale, cam.scale); ctx.translate(-cam.x, -cam.y)
   // Speech sync: while one item is being talked about, the other items dim. Alpha only, geometry untouched.
   const focused = s.elems.find((e) => e.focus && t >= e.focus[0] && t < e.focus[1])?.item
+  FOCUSED = focused; THEME_ACCENT = s.palette?.accent ?? THEME.accent
   for (const e of s.elems) {
     if (e.id === 'bg') continue // painted by paintBackground in screen space (covers any camera)
     const p = progress(e, t)
     if (p <= 0) continue
     ctx.save()
-    ctx.globalAlpha = alpha * p * (focused !== undefined && e.item !== undefined && e.item !== focused ? 0.35 : 1)
+    const receded = focused !== undefined && e.item !== undefined && e.item !== focused
+    if (s.focusStyle === 'blur') { if (receded) ctx.filter = 'blur(5px)'; ctx.globalAlpha = alpha * p * (receded ? 0.7 : 1) }
+    else ctx.globalAlpha = alpha * p * (receded ? 0.35 : 1)
     if (e.type === 'text' || e.type === 'rect') {
       const sc = enterScale(p), cx = e.box.x + e.box.w / 2, cy = e.box.y + e.box.h / 2
       ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy)
     }
     clipSolid(ctx, e)
-    drawElem(ctx, e, p)
+    // elements with a `span` animate their content over that window (count-down, typewriter); alpha still uses p
+    const q = e.enter >= 0 && (e.type === 'number' || e.type === 'text') && e.span ? clamp01((t - e.enter) / e.span) : p
+    drawElem(ctx, e, q)
     ctx.restore()
   }
+  if (s.look === 'film') paintFilm(ctx, w, h)
+}
+
+/** Vignette and grain, paint only. Grain is a fixed tile so frames stay deterministic. */
+const GRAIN = new WeakMap<object, unknown>()
+function paintFilm(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = 'none'
+  const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75)
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.55)')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+  let pat = GRAIN.get(ctx) as any
+  if (!pat) {
+    const n = 96, img = ctx.createImageData(n, n)
+    let seed = 1234567
+    for (let i = 0; i < img.data.length; i += 4) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; const v = 128 + ((seed >> 8) % 41) - 20; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+    // draw the tile once onto an offscreen canvas-like surface via the same context type
+    const tile = (ctx.canvas as any).constructor ? new ((ctx.canvas as any).constructor)(n, n) : undefined
+    if (tile) { const tctx = tile.getContext('2d'); tctx.putImageData(img, 0, 0); pat = ctx.createPattern(tile, 'repeat') }
+    if (pat) GRAIN.set(ctx, pat)
+  }
+  if (pat) { ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = 0.16; ctx.fillStyle = pat; ctx.fillRect(0, 0, w, h); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1 }
 }
 
 /** Theme background: flat, soft radial gradient, faint grid or dots. Paint only, never geometry. */

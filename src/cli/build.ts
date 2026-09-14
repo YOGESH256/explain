@@ -68,8 +68,8 @@ export async function build(file: string, cfg: Config, p = new Progress(BUILD_ST
     p.start('Video', 'starting ffmpeg')
     const silent = path.join(cfg.out, 'video-silent.mp4'), final = path.join(cfg.out, 'video.mp4')
     const rep = await renderVideo(scenes, silent, cfg.fps, log, { preview: cfg.preview })
-    p.update('muxing audio')
-    await muxAudio(scenes, silent, final)
+    p.update(doc.meta.music && doc.meta.music !== 'none' ? `mixing narration, ${doc.meta.music} music bed and effects` : 'muxing audio')
+    await muxAudio(scenes, silent, final, { music: doc.meta.music, sfx: doc.meta.sfx })
     p.done(`${rep.frames} frames ${rep.width}x${rep.height} → ${path.join(finalOut, 'video.mp4')}`)
   }
   await publish(staging, finalOut)

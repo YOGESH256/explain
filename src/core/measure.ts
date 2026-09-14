@@ -1,5 +1,5 @@
-export const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif'
-export const MONO = 'Menlo, "SF Mono", monospace'
+export const SANS = 'Inter, "Helvetica Neue", Helvetica, Arial, sans-serif'
+export const MONO = '"JetBrains Mono", Menlo, "SF Mono", monospace'
 export const LINE_HEIGHT = 1.25 // keep in sync with draw.ts
 
 /** Font metrics in px at `size`: em-box ascent/descent and actual ink ascent/descent, all measured from the alphabetic baseline. */

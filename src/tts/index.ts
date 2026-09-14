@@ -107,7 +107,7 @@ export async function narrate(scenes: ResolvedScene[], dir: string, engine: TtsE
       let at = 0
       for (let k = 0; k < s.segments.length; k++) {
         const seg = s.segments[k], f = path.join(dir, `${n}-${k + 1}.${ext}`)
-        await synthCached(engine, seg.text, f, stats)
+        await synthCached(seg.voice ? engineFor(seg.voice, log) : engine, seg.text, f, stats)
         const d = await audioDuration(f)
         if (seg.pauseBefore && k) { at += seg.pauseBefore; gaps[k - 1] = GAP + seg.pauseBefore }
         cues.push({ item: seg.item, start: at, end: at + d, text: seg.text })

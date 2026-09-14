@@ -28,7 +28,8 @@
           "enum": [
             "16:9",
             "9:16",
-            "1:1"
+            "1:1",
+            "2.39:1"
           ]
         },
         "lang": {
@@ -72,6 +73,54 @@
             "paper",
             "neon",
             "kids"
+          ]
+        },
+        "camera": {
+          "enum": [
+            "static",
+            "push",
+            "pull",
+            "breathe"
+          ]
+        },
+        "look": {
+          "enum": [
+            "clean",
+            "film"
+          ]
+        },
+        "focus": {
+          "enum": [
+            "dim",
+            "blur"
+          ]
+        },
+        "music": {
+          "enum": [
+            "none",
+            "tense",
+            "warm",
+            "epic",
+            "calm"
+          ]
+        },
+        "sfx": {
+          "type": "boolean"
+        },
+        "voices": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "accent": {
+          "type": "string",
+          "description": "amber, coral, teal, sky, lime, rose, violet, mono, or #rrggbb"
+        },
+        "composition": {
+          "enum": [
+            "editorial",
+            "centered"
           ]
         }
       }
@@ -672,6 +721,18 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 3
+                },
+                "over": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0.5,
+                      "maximum": 30
+                    },
+                    {
+                      "const": "scene"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -824,6 +885,103 @@
                 "values",
                 "highlight",
                 "indexed"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "slate"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "sub": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "reveal"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "sub": {
+                  "type": "string",
+                  "maxLength": 160
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/base"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "dialogue"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "lines": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "speaker",
+                      "text"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "speaker": {
+                        "type": "string",
+                        "maxLength": 24
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 120
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "lines"
               ]
             }
           ]
