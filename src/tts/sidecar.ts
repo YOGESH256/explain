@@ -37,7 +37,11 @@ export class Sidecar {
     })
     createInterface({ input: proc.stderr! }).on('line', (l) => { this.stderrTail.push(l); if (this.stderrTail.length > 40) this.stderrTail.shift() })
     proc.on('error', (e) => this.fail(new Error(`cannot start TTS sidecar (${cmd}): ${e.message}. Install uv and run \`uv sync\` in tts/ (see docs/TTS.md)`)))
-    proc.on('exit', (code) => this.fail(new Error(`TTS sidecar exited with code ${code}\n${this.stderrTail.slice(-15).join('\n')}`)))
+    proc.on('exit', (code) => {
+      const tail = this.stderrTail.slice(-15).join('\n')
+      const hint = /Error processing file .*espeak-ng-data/.test(tail) ? '\nhint: espeak-ng cannot find its data because the project path is too long for its buffer; move the project to a shorter path (explain doctor checks this)' : ''
+      this.fail(new Error(`TTS sidecar exited with code ${code}\n${tail}${hint}`))
+    })
     this.updateRef()
   }
   /** Keep the event loop alive only while a request is in flight; an idle sidecar never blocks process exit. */

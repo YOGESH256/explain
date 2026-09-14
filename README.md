@@ -12,7 +12,9 @@ npm run explain -- make "How coffee affects sleep" --seconds 60
 open out/how-coffee-affects-sleep/video.mp4
 ```
 
-Requires Node 20+ and `ffmpeg`. Layout, slides and the web player are fully offline. Narration is Kokoro-82M on
+Requires Node 20+ and `ffmpeg`. Clone to a short path (for example `~/explain`): espeak-ng, used by the Kokoro
+voice, breaks on paths longer than about 150 characters and `doctor` warns about it. Layout, slides and the web
+player are fully offline. Narration is Kokoro-82M on
 CPU through a Python sidecar (`uv`, 327 MB weights on first use); macOS `say` works with zero setup. Only script
 generation (`make`, `gen`) calls a model: put `OPENROUTER_API_KEY` or `GEMINI_API_KEY` in `.env`.
 

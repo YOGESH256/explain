@@ -24,6 +24,9 @@ export async function doctor(): Promise<number> {
   const kokoro = path.join(os.homedir(), '.cache', 'huggingface', 'hub', 'models--hexgrad--Kokoro-82M')
   rows.push({ name: 'Kokoro-82M weights', ok: (await exists(kokoro)) ? true : 'warn', detail: (await exists(kokoro)) ? kokoro : 'not downloaded (327 MB, fetched on first narration)' })
   rows.push({ name: 'narration cache', ok: true, detail: CACHE_DIR })
+  // espeak-ng (used by Kokoro for out-of-dictionary words) keeps its data path in a fixed buffer; long project paths break it.
+  const espeakPath = path.resolve('tts/.venv/lib/python3.12/site-packages/espeakng_loader/espeak-ng-data')
+  rows.push({ name: 'project path length (espeak-ng limit)', ok: espeakPath.length <= 150 ? true : 'warn', detail: `${espeakPath.length} chars${espeakPath.length > 150 ? ', Kokoro will fail to load phoneme data' : ''}`, fix: 'move or clone the project to a shorter path, e.g. ~/explain' })
   const key = process.env.OPENROUTER_API_KEY ? 'OPENROUTER_API_KEY' : process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ? 'GEMINI/GOOGLE_API_KEY' : ''
   rows.push({ name: 'LLM key (for make/gen)', ok: key ? true : 'warn', detail: key || 'none in .env or shell', fix: 'put OPENROUTER_API_KEY=... in .env' })
   for (const f of ['Helvetica Neue', 'Kohinoor Devanagari', 'Tamil Sangam MN']) rows.push(await font(f))
