@@ -10,6 +10,7 @@ npm install
 npm run explain -- doctor                                  # checks ffmpeg, fonts, voices, models, keys
 npm run explain -- make "How coffee affects sleep" --seconds 60
 open out/how-coffee-affects-sleep/video.mp4
+npm run studio                                             # or: a local GUI at http://127.0.0.1:4500
 ```
 
 Requires Node 20+ and `ffmpeg`. Clone to a short path (for example `~/explain`): espeak-ng, used by the Kokoro
@@ -28,6 +29,7 @@ explain watch <file.explain>          rebuild slides and the web player on save,
 explain gen "<topic>" [-o file]       write the .explain file only
 explain init [name]                   starter file and config
 explain doctor                        environment check with fixes
+explain studio                        local GUI: write, preview, build
 ```
 
 Every stage reports progress; errors point at `file:line` with the source line. Details in `docs/CLI.md`.

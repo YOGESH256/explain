@@ -24,6 +24,7 @@ usage
   explain watch <file.explain> [-o dir] [--port 4400]   rebuild slides + web player on save, live reload
   explain init [name]                     write a starter file and explain.config.json
   explain doctor                          check ffmpeg, fonts, voices, models, keys; print fixes
+  explain studio [--port 4500] [-o dir]   local GUI: write, preview, build, watch
   explain gen "<topic>" [--lang hi] [--seconds 90] [--audience ..] [--tone ..] [-o file.explain]   write a file from a topic with Gemini (GEMINI_API_KEY)
 
   explain <file.explain> ...              same as build
@@ -31,12 +32,13 @@ settings also come from explain.config.json (next to the file or in cwd); flags 
 
 const argv = process.argv.slice(2)
 const [first, ...rest] = argv
-const cmds = new Set(['build', 'check', 'watch', 'init', 'gen', 'make', 'doctor'])
+const cmds = new Set(['build', 'check', 'watch', 'init', 'gen', 'make', 'doctor', 'studio'])
 const cmd = cmds.has(first) ? first : first?.endsWith('.explain') ? 'build' : undefined
 const args = cmds.has(first) ? rest : argv
 const file = args.find((a) => !a.startsWith('-'))
 
 if (!cmd || argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(cmd ? 0 : 1) }
+if (cmd === 'studio') { const { studio } = await import('./studio.js'); const c = await loadConfig('studio.explain', args); await studio({ ...c, out: args.includes('-o') ? c.out : 'out-studio', port: args.includes('--port') ? c.port : 4500 }); await new Promise(() => {}) }
 if (cmd === 'doctor') { const { doctor } = await import('./doctor.js'); process.exit(await doctor()) }
 if (cmd === 'init') { const { init } = await import('./init.js'); await init(file); process.exit(0) }
 if (cmd === 'make') { const topic = args.find((a) => !a.startsWith('-')); if (!topic) { console.error('explain make: missing "<topic>"'); process.exit(1) } const { make } = await import('./make.js'); process.exit(await make(topic, args)) }

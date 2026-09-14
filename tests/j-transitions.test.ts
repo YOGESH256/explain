@@ -77,3 +77,8 @@ test('build writes report.html listing certified transitions', async () => {
   const html = await readFile(path.join(dir, 'report.html'), 'utf8')
   assert.match(html, /certified/); assert.match(html, /morph 1\.2s/); assert.match(html, /pan 0\.9s/); assert.match(html, /no two solid elements intersect/)
 })
+test('pan out of a zoomed scene certifies: off-screen elements are clipped away first', () => {
+  const { scenes, warnings } = compile('flow: A -> B -> C -> D\nzoom: B\nlist: Next\n  transition: pan\n  - x\n')
+  assert.equal(warnings.length, 0, JSON.stringify(warnings))
+  assert.equal(scenes[1].transition?.kind, 'pan')
+})

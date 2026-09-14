@@ -57,7 +57,17 @@ export function identitiesBetween(from: ResolvedScene, to: ResolvedScene): Share
  * (a common translation is a similarity; the two sets never share x-range), so it needs no identities. */
 export function planPan(from: ResolvedScene, to: ResolvedScene, duration: number): MotionPlan {
   const size = from.size ?? { w: W, h: H }
-  const src = motionSnapshot(from), dst = motionSnapshot({ ...to, camera: undefined })
+  // Only what is visible leaves the frame: a zoomed-in source has elements far outside it, which would collide with
+  // the incoming board on the right. Solid paint is clipped to its box, so clipping boxes to the frame changes nothing
+  // on screen; partially visible text (not clipped by the painter) is dropped rather than risk a stray glyph.
+  const clipToFrame = (items: MotionItem[]) => items.flatMap((i) => {
+    const b = i.elem.box, x0 = Math.max(0, b.x), y0 = Math.max(0, b.y), x1 = Math.min(size.w, b.x + b.w), y1 = Math.min(size.h, b.y + b.h)
+    if (x1 <= x0 || y1 <= y0) return []
+    const cut = x0 !== b.x || y0 !== b.y || x1 !== b.x + b.w || y1 !== b.y + b.h
+    if (cut && (i.elem.type === 'text' || i.elem.type === 'number')) return []
+    return [cut ? { ...i, elem: { ...i.elem, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } } : i]
+  })
+  const src = clipToFrame(motionSnapshot(from)), dst = motionSnapshot({ ...to, camera: undefined })
   const shift = (items: MotionItem[], dx: number) => items.map((i) => ({ ...i, pinned: false, elem: moveElem(i.elem, dx) }))
   const start: MotionItem[] = [...src.map((i) => ({ ...i, key: `out:${i.key}`, identity: `out:${i.identity}`, pinned: false })), ...shift(dst, size.w).map((i) => ({ ...i, key: `in:${i.key}`, identity: `in:${i.identity}` }))]
   const finish: MotionItem[] = [...shift(src, -size.w).map((i) => ({ ...i, key: `out:${i.key}`, identity: `out:${i.identity}` })), ...dst.map((i) => ({ ...i, key: `in:${i.key}`, identity: `in:${i.identity}`, pinned: false }))]

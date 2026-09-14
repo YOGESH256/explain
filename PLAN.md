@@ -192,7 +192,7 @@ Acceptance: each block has an example, a slide PNG reviewed, tests, and 0 violat
 - [ ] Platform profiles: `--for youtube|reels|linkedin|shorts` → aspect, length, caption style, safe zones
 - [ ] `explain translate file --lang hi`: same visuals, narration and text translated
 - [ ] Brand kit in config: logo corner, fonts, two colours
-- [ ] Split-pane live editor in watch mode (frame updates per keystroke)
+- [x] `explain studio`: split-pane local GUI (script, live slides, topic → script, look dropdowns, build with progress, video inline)
 - [ ] Client-only web app: WebCodecs video export, kokoro-js narration, ffmpeg.wasm fallback
 - [ ] Accessibility by construction: minimum contrast and font size as solver rules; reading-time rule
 - [ ] CI: fast deterministic suite on every push; browser and TTS suites behind explicit provisioning

@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --import tsx --test tests/*.test.ts",
     "explain": "tsx src/cli/index.ts",
-    "check": "tsc --noEmit && npm test"
+    "check": "tsc --noEmit && npm test",
+    "studio": "tsx src/cli/index.ts studio"
   },
   "keywords": [],
   "author": "",

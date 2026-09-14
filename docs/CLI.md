@@ -5,6 +5,7 @@ explain build <file.explain> [-o dir] [--fps N] [--voice NAME] [--preview] [--no
 explain check <file.explain>
 explain watch <file.explain> [-o dir] [--port 4400]
 explain init [name]
+explain studio [--port 4500] [-o dir]
 explain gen "<topic>" [--lang hi] [--seconds 90] [-o file.explain]
 ```
 
@@ -16,6 +17,7 @@ explain gen "<topic>" [--lang hi] [--seconds 90] [-o file.explain]
 | `check` | parse, lay out, verify; prints one line per scene with duration and narration | nothing |
 | `watch` | rebuilds slides and the web player on every save, serves the output dir with live reload and an error overlay | slides, `index.html` |
 | `init` | starter `.explain` covering the common blocks, plus `explain.config.json` | two files |
+| `studio` | local GUI at http://127.0.0.1:4500: script on the left, live slides on the right, a topic box that writes the script, dropdowns for style, accent, theme, aspect, camera, music, transitions and voice, Build with stage progress and the video inline. One build at a time; nothing leaves your machine | `out-studio/builds/<id>/` |
 | `gen` | writes a `.explain` file from a topic with Gemini Flash; needs `GEMINI_API_KEY` (docs/GENERATION.md) | one file |
 
 ## Config

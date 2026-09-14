@@ -215,7 +215,7 @@ export async function muxAudio(scenes: ResolvedScene[], silent: string, out: str
   }
   const total = totalDuration(scenes)
   const music = opts.music && opts.music !== 'none' ? await musicBed(opts.music, total) : undefined
-  if (!clips.length && !music && !cues.length) { await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', out]); return }
+  if (!clips.length && !music && !cues.length) { await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', '-movflags', '+faststart', out]); return }
 
   const inputs: string[] = [], parts: string[] = []
   let n = 1
@@ -243,7 +243,7 @@ export async function muxAudio(scenes: ResolvedScene[], silent: string, out: str
   }
   parts.push(`${buses.join('')}amix=inputs=${buses.length}:normalize=0,apad,atrim=0:${total.toFixed(3)}[aout]`)
   await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, ...inputs, '-filter_complex', parts.join(';'),
-    '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', out])
+    '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out])
 }
 
 /** One transition frame as PNG, rasterized like scene frames (CPU, same size rules). */

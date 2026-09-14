@@ -67,7 +67,7 @@ const goldens: Record<string, { zero: string; visible: string }> = {
   },
   "showcase/paani-ka-chakra.explain": {
     "zero": "bad418caa9820b84a7c7554bb5a17794c5d56df4c680409190629e84ead4108a",
-    "visible": "cbfae4653d0109a67c9f433e12b8f6e157a9ae2dabbfe3f707572178f6ee5492"
+    "visible": "274a7a5ec9950b08c6baa8def268465ebcb23473c7775b37bd1ddf037c4c0a03"
   },
   "showcase/quarterly-update.explain": {
     "zero": "38cf0e581c44d17bccc3e502bba3507b52246f3379812c6b8a04c7dc48cfd096",
