@@ -25,6 +25,12 @@ Start from a template, import a `.explain` file, or generate a first draft from 
 or just a presentation, then download the formats actually produced. Editing and silent previews need no model
 key; AI drafting sends the topic to your configured provider. See [the Studio guide](docs/CLI.md#studio).
 
+**Cinema** opens a separate image-to-film workspace from the sidebar. Import real photos, arrange a sequence,
+direct smooth camera moves, choose a film look, and export an MP4 with an optional synthesized soundtrack.
+The editor and renderer run locally without an API key. An optional local FLUX adapter adds text-to-image
+generation after you install its runtime and pretrained weights. This version animates still images;
+it does not generate moving subjects like Veo. See [Cinema setup and capabilities](src/cli/cinema/GUIDE.md).
+
 Requires Node 20+ and `ffmpeg`. Clone to a short path (for example `~/explain`): espeak-ng, used by the Kokoro
 voice, breaks on paths longer than about 150 characters and `doctor` warns about it. Layout, slides and the web
 player are fully offline. Narration is Kokoro-82M on

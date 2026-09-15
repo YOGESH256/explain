@@ -18,6 +18,7 @@ import { drawScene, imageSources } from '../core/draw.js'
 import { fontFaceCss } from '../core/fonts-node.js'
 import { totalDuration } from '../core/timeline.js'
 import type { StudioJob, PreviewResult, StudioMeta } from './studio/types.js'
+import { createCinemaService, CinemaError, type CinemaServices } from './cinema/service.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.gif': 'image/gif', '.json': 'application/json', '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', '.md': 'text/plain; charset=utf-8', '.srt': 'text/plain; charset=utf-8', '.vtt': 'text/vtt', '.explain': 'text/plain; charset=utf-8' }
@@ -27,14 +28,14 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(body))
 }
-function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+function readBody(req: IncomingMessage, limit = BODY_LIMIT): Promise<Record<string, unknown>> {
   if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') throw new HttpError(415, 'Send application/json.')
   return new Promise((resolve, reject) => {
     let bytes = 0, tooLarge = false
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => {
       bytes += chunk.length
-      if (bytes > BODY_LIMIT) { if (!tooLarge) { tooLarge = true; chunks.length = 0; reject(new HttpError(413, 'Script is too large (maximum 2 MB).')) } return }
+      if (bytes > limit) { if (!tooLarge) { tooLarge = true; chunks.length = 0; reject(new HttpError(413, `Request is too large (maximum ${limit / 1_000_000} MB).`)) } return }
       chunks.push(chunk)
     })
     req.on('end', () => {
@@ -124,7 +125,7 @@ async function previewResult(r: Exclude<Awaited<ReturnType<typeof compile>>, { e
     return { kind: s.kind, title: title ?? s.kind, dur: r.scenes[i].dur, line: s.line ?? 1 }
   }), warnings: r.warnings, frames: r.check.frames, total: totalDuration(r.scenes) }
 }
-export interface StudioServices { compile?: typeof compile; build?: typeof build; examplesDir?: string }
+export interface StudioServices { compile?: typeof compile; build?: typeof build; examplesDir?: string; cinema?: CinemaServices }
 
 /** Construct without listening, allowing real HTTP regression tests. */
 export async function createStudioServer(cfg: Config, services: StudioServices = {}) {
@@ -132,12 +133,19 @@ export async function createStudioServer(cfg: Config, services: StudioServices =
   const root = await realpath(path.resolve(cfg.out))
   const examples = await realpath(services.examplesDir ?? path.join(here, '../../examples')).catch(() => '')
   const compileSource = services.compile ?? compile, buildSource = services.build ?? build
-  const [page, css, script] = await Promise.all([
+  const [page, css, script, cinemaPage, cinemaCss, cinemaScript, cinemaSample, cinemaGuide] = await Promise.all([
     readFile(path.join(here, 'studio/index.html'), 'utf8'),
     readFile(path.join(here, 'studio/style.css'), 'utf8'),
     bundle({ entryPoints: [path.join(here, 'studio/client.ts')], bundle: true, write: false, format: 'iife', minify: true, target: 'es2022', platform: 'browser' }),
+    readFile(path.join(here, 'cinema/index.html'), 'utf8'),
+    readFile(path.join(here, 'cinema/style.css'), 'utf8'),
+    bundle({ entryPoints: [path.join(here, 'cinema/client.ts')], bundle: true, write: false, format: 'iife', minify: true, target: 'es2022', platform: 'browser' }),
+    readFile(path.join(here, 'cinema/sample.jpg')),
+    readFile(path.join(here, 'cinema/GUIDE.md'), 'utf8'),
   ])
-  const assets = new Map([['/', { type: 'text/html', body: page }], ['/studio.css', { type: 'text/css', body: fontFaceCss() + css }], ['/studio.js', { type: 'text/javascript', body: script.outputFiles[0].text }]])
+  const assets = new Map<string, { type: string; body: string | Buffer }>([['/', { type: 'text/html', body: page }], ['/studio.css', { type: 'text/css', body: fontFaceCss() + css }], ['/studio.js', { type: 'text/javascript', body: script.outputFiles[0].text }],
+    ['/cinema', { type: 'text/html', body: cinemaPage }], ['/cinema.css', { type: 'text/css', body: fontFaceCss() + cinemaCss }], ['/cinema.js', { type: 'text/javascript', body: cinemaScript.outputFiles[0].text }], ['/cinema/sample.jpg', { type: 'image/jpeg', body: cinemaSample }], ['/cinema/guide', { type: 'text/plain', body: cinemaGuide }]])
+  const cinema = createCinemaService(root, services.cinema)
   const jobs = new Map<string, StudioJob>()
   let building = false, generating = false, previewing = 0
   const snapshot = async (source: string) => { const file = path.join(root, `.studio-${randomUUID()}.explain`); await writeFile(file, source); return file }
@@ -149,10 +157,14 @@ export async function createStudioServer(cfg: Config, services: StudioServices =
       if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) throw new HttpError(403, 'Studio is available on localhost only.')
       if ((req.headers.origin && req.headers.origin !== `http://${host}`) || req.headers['sec-fetch-site'] === 'cross-site') throw new HttpError(403, 'Open Studio directly on localhost.')
       const url = new URL(req.url ?? '/', `http://${host}`)
-      const mutation = ['/api/preview', '/api/gen', '/api/build'].includes(url.pathname)
+      const mutation = ['/api/preview', '/api/gen', '/api/build', '/api/cinema/upload', '/api/cinema/sample', '/api/cinema/generate', '/api/cinema/export'].includes(url.pathname)
       if (mutation ? req.method !== 'POST' : !['GET', 'HEAD'].includes(req.method ?? '')) { res.setHeader('allow', mutation ? 'POST' : 'GET, HEAD'); throw new HttpError(405, 'Method not allowed.') }
       const asset = assets.get(url.pathname)
-      if (asset) { res.writeHead(200, { 'content-type': `${asset.type}; charset=utf-8`, 'cache-control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : asset.body); return }
+      if (asset) { res.writeHead(200, { 'content-type': asset.type.startsWith('text/') ? `${asset.type}; charset=utf-8` : asset.type, 'cache-control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : asset.body); return }
+      if (url.pathname.startsWith('/api/cinema/')) {
+        const result = await cinema.handle(url.pathname, mutation ? await readBody(req, url.pathname === '/api/cinema/upload' ? 12_000_000 : BODY_LIMIT) : undefined)
+        return json(res, result.status, result.body)
+      }
       if (url.pathname === '/api/meta') {
         const files = examples ? (await readdir(examples, { recursive: true })).filter((f) => f.endsWith('.explain')).sort() : []
         const meta: StudioMeta = { examples: files, accents: Object.entries(ACCENTS).map(([name, colors]) => ({ name, color: colors.dark[0] })), styles: Object.keys(STYLES), hasKey: !!(process.env.OPENROUTER_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) }
@@ -234,7 +246,7 @@ export async function createStudioServer(cfg: Config, services: StudioServices =
       throw new HttpError(404, 'Not found.')
     } catch (e) {
       if (res.headersSent) { res.destroy(); return }
-      json(res, e instanceof HttpError ? e.status : 500, { error: (e as Error).message })
+      json(res, e instanceof HttpError || e instanceof CinemaError ? e.status : 500, { error: (e as Error).message })
     }
   })
   return server

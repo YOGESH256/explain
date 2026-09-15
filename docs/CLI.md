@@ -50,6 +50,25 @@ Studio listens on loopback only. JSON endpoints enforce same-origin requests, bo
 active export. Previews use separate temporary source snapshots. Completed export files are retained in the
 working directory; draft storage and job polling are local to the browser and current server session.
 
+## Cinema workspace
+
+Open **Cinema** in Studio's sidebar, or visit `/cinema` on the same server. The separate workspace supports
+real photo uploads, an editable 1–12-shot sequence, 4/6/8-second shots, camera push/pull/pan, four color treatments,
+and landscape, portrait, or widescreen export. Space plays the preview and Cmd/Ctrl S downloads the project.
+The ambient score is synthesized by ffmpeg. All photo editing and MP4 rendering work offline.
+
+Each export captures the current project and publishes its MP4 and project file only after rendering finishes.
+Cinema assets are saved in `out-studio/builds/cinema-<uuid>/`, and finished job records survive server restarts.
+Project downloads contain local image references; keep or copy the output folder with the project.
+The first visit loads a bundled, credited NASA photograph for a working demo.
+
+Optional local image generation uses `EXPLAIN_CINEMA_BIN` and `EXPLAIN_CINEMA_MODEL`, both absolute paths.
+The adapter runs a local MFLUX/FLUX.2 Klein 4B installation with Hugging Face offline mode enabled.
+No runtime or weights are downloaded automatically. The runtime and pretrained model remain upstream
+dependencies; the project owns the shot editor and film renderer. See the bundled `/cinema/guide` for setup,
+or [the source guide](../src/cli/cinema/GUIDE.md). This mode animates still images, including generated ones;
+it does not synthesize independent subject motion.
+
 ## Config
 
 `explain.config.json` next to the input file, else in the current directory. Flags win over config.

@@ -46,12 +46,19 @@ These are concrete next steps, not claims that this pass has solved every part o
 
 ## Verification
 
-`npm run check` passed **98/98 tests**, with no skips: the original 90 tests and eight new Studio HTTP/browser
-integration tests. The full run covered every example, deterministic frame comparisons, real Chrome playback,
+`npm run check` passed **104/104 tests**, with no skips: the original 90 tests, eight Studio HTTP/browser tests,
+and six Cinema tests. The full run covered every example, deterministic frame comparisons, real Chrome playback,
 Kokoro Hindi narration, real MP4/PDF/PPTX/web exports, and retry after an invalid script. The new Studio AI-flow
 test mocks the provider response; it verifies draft review and preservation of edits without making paid calls.
 Desktop and phone layouts were inspected in Chrome; the desktop capture is in `docs/assets/studio.png`.
 
-`npm pack --dry-run --json --ignore-scripts` verified an approximately 700 KB package containing the complete
-Studio UI, all 16 example scripts, their asset, and the new documentation. `.env` and generated output
+Cinema's browser test imports a real photograph and exports a portrait MP4 with 96 frames over four seconds,
+H.264 video, AAC audio, and the selected monochrome treatment. It checks responsive layout, actual moving
+preview pixels, project persistence, and that browser requests stay local. Job tests cover immutable exports,
+duplicate requests, exclusive admission, failed inference, cleanup, and interrupted-session recovery.
+The MFLUX adapter is tested with a fixture executable; model weights are not installed and real inference
+has not been verified. Cinema currently animates still images; it does not generate independent subject motion.
+
+`npm pack --dry-run --json` verified an approximately 1.5 MB package containing the complete Studio and Cinema
+UIs, the credited photographic demo, all 16 example scripts, and the new documentation. `.env` and generated output
 folders are excluded. Nothing was published.

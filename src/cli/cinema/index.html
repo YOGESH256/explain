@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+  <title>explain — Cinema</title>
+  <meta name="description" content="Direct a film from your images. A cinematic workspace that runs on your computer.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23d3ed91'/%3E%3Cpath d='M18 38V26m14 20V18m14 20V26' stroke='%231b2114' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/cinema.css"><script defer src="/cinema.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="/" aria-label="Back to explain Studio"><span class="mark"><i></i><i></i><i></i></span>explain<span class="slash">/</span><span class="brand-mode">cinema</span></a>
+  <span class="local"><i></i> ON YOUR COMPUTER</span>
+  <div class="header-actions"><button id="save" class="quiet">Save project ↓</button><button id="open" class="quiet">Open</button><button id="export" class="primary">Export film <span>↗</span></button></div>
+</header>
+<main class="workspace">
+  <aside class="director" aria-label="Shot direction">
+    <a class="back" href="/">← Script Studio</a>
+    <p class="eyebrow">THE DIRECTOR’S CHAIR</p><h1>Make a little <br><em>movie magic.</em></h1>
+    <div class="tabs"><span>Shot direction</span><span id="shot-number">01 / 03</span></div>
+    <label class="field">Shot name<input id="shot-title" maxlength="120"></label>
+    <label class="field">Describe the frame<textarea id="prompt" rows="5" maxlength="4000" placeholder="An empty train station at dawn. Warm light falls across the platform. Shot on 35mm film."></textarea></label>
+    <div class="field-row"><label class="field">Camera<select id="motion"><option value="push">Slow push in</option><option value="pull">Slow pull out</option><option value="pan-left">Pan left</option><option value="pan-right">Pan right</option><option value="still">Locked camera</option></select></label><label class="field">Duration<select id="duration"><option value="4">4 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option></select></label></div>
+    <button id="upload" class="upload"><span>＋</span> Use your own image <small>JPG, PNG, or WebP</small></button>
+    <button id="generate" class="primary wide" disabled>Generate an image locally <span>✧</span></button>
+    <p id="model-status" class="note">Checking local generation…</p>
+    <details class="generation-options"><summary>Local generation & visual identity</summary><label class="field">Keep consistent across shots<textarea id="continuity" maxlength="2000" rows="3" placeholder="Same amber light, muted blue shadows, vintage 35mm lens…"></textarea></label><label class="field">Seed<input id="seed" type="number" min="0" max="2147483647" value="42"></label><p class="note">A shared prompt guides the look; it does not guarantee identical characters. Images remain still while the camera moves.</p><a href="/cinema/guide" target="_blank" rel="noreferrer">Local generation setup ↗</a></details>
+    <div class="director-footer"><span class="small-dot"></span> Your images. Your computer. Your film.</div>
+  </aside>
+  <section class="edit" aria-label="Film editor">
+    <div class="film-heading"><div><p class="eyebrow">A STORY WORTH SEEING</p><label class="sr-only" for="title">Film title</label><input id="title" class="film-title" maxlength="120" value="Where stars begin"></div><span id="saved" class="saved">Saved locally</span></div>
+    <div class="film-tools"><div class="segmented" role="group" aria-label="Film format"><button data-aspect="16:9" aria-pressed="false">16:9</button><button data-aspect="2.39:1" aria-pressed="true">Cinema</button><button data-aspect="9:16" aria-pressed="false">9:16</button></div><label class="look-label">Color <select id="look" aria-label="Film color treatment"><option value="natural">Natural film</option><option value="noir">Noir</option><option value="dream">Dream</option><option value="documentary">Documentary</option></select></label></div>
+    <div class="screen-wrap"><div id="screen" class="screen"><canvas id="frame" width="1280" height="536" aria-label="Cinematic image preview"></canvas><div id="empty" class="empty" hidden><span>YOUR NEXT GREAT FRAME</span><h2>Every film starts<br>with an image.</h2><button id="empty-upload" class="primary">Choose an image <span>＋</span></button></div><div class="screen-corners" aria-hidden="true"><span>DIRECTOR’S VIEW</span><span id="screen-format">2.39:1 / 24 FPS</span></div></div></div>
+    <div class="caption"><span id="frame-caption">01 / THE COSMIC CLIFFS</span><span id="provenance">Demo photograph · NASA / ESA / CSA / STScI</span></div>
+    <div class="playback"><button id="previous" class="icon" aria-label="Previous shot">|‹</button><button id="play" class="play" aria-label="Play film preview">▶</button><button id="next" class="icon" aria-label="Next shot">›|</button><span id="clock" class="clock">00:00 / 00:18</span><input id="scrub" aria-label="Film playhead" type="range" min="0" max="18" step="0.01" value="0"><button id="fullscreen" class="icon" aria-label="Fullscreen preview">⛶</button></div>
+    <div class="timeline-heading"><h2>The sequence <span id="count">3 shots · 18s</span></h2><div class="sequence-actions"><button id="move-left" class="quiet" aria-label="Move shot earlier">←</button><button id="move-right" class="quiet" aria-label="Move shot later">→</button><button id="remove" class="quiet">Remove</button><button id="add" class="quiet">＋ Add shot</button></div></div>
+    <div id="shots" class="shots" aria-label="Film shots"></div>
+    <div class="soundtrack"><label><input id="music" type="checkbox" checked><span class="wave" aria-hidden="true">▂▅▃▆▂▅▃▆▂▃▆▂▅▃▆▂▅▂▃▆▂</span> Ambient score <span class="note">Synthesized on export</span></label><span class="note">24 FPS · H.264 MP4</span></div>
+    <footer><span id="status" role="status">Ready to direct.</span><button id="demo" class="quiet">Load the space demo ↗</button></footer>
+    <section id="result" class="result" hidden aria-label="Exported film"><div class="result-title"><h2>Your film is ready.</h2><div id="downloads"></div></div><video id="film" controls playsinline></video></section>
+  </section>
+</main>
+<input id="image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><input id="project-file" type="file" accept=".json,application/json" hidden>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
