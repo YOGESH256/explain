@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Turn a little text into something worth watching. A local workspace for explainer videos, presentations, and interactive stories.">
+  <title>explain — Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23d3ed91'/%3E%3Cpath d='M18 38V26m14 20V18m14 20V26' stroke='%231b2114' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/studio.css">
+  <script defer src="/studio.js"></script>
+</head>
+<body>
+<svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h8m5 0h3M4 17h3m5 0h8"/><circle cx="14.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m13 3 2.5 6.5L22 12l-6.5 2.5L13 21l-2.5-6.5L4 12l6.5-2.5zM4 2v4M2 4h4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5v14m13-14-9 7 9 7z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M19 5v14M6 5l9 7-9 7z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 3h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="m11 4-6 5H2v6h3l6 5zm5 5 6 6m-6 0 6-6"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></symbol>
+</defs></svg>
+<header class="app-header">
+  <a class="brand" href="/" aria-label="explain Studio home"><span class="brand-mark"><i></i><i></i><i></i></span>explain<span class="brand-divider">/</span><span class="brand-studio">studio</span></a>
+  <div class="project"><span class="project-dot"></span><span id="project-name">A little clarity</span><span id="saved" class="saved">Saved locally</span></div>
+  <div class="header-actions">
+    <button class="quiet" id="templates"><svg><use href="#i-grid"/></svg><span>Templates</span></button>
+    <button class="icon-button" id="import" title="Import a .explain script" aria-label="Import script"><svg><use href="#i-up"/></svg></button>
+    <button class="icon-button" id="download" title="Download script (⌘/Ctrl S)" aria-label="Download script"><svg><use href="#i-down"/></svg></button>
+    <span class="action-divider"></span>
+    <button class="primary" id="export"><svg><use href="#i-arrow"/></svg>Export<span class="export-dot"></span></button>
+  </div>
+</header>
+<div class="app-shell">
+  <nav class="rail" aria-label="Workspace">
+    <button class="rail-button active" id="nav-script" aria-label="Script editor" title="Script editor" aria-pressed="true"><svg><use href="#i-code"/></svg><span>Script</span></button>
+    <button class="rail-button" id="nav-design" aria-label="Design settings" title="Design settings" aria-pressed="false"><svg><use href="#i-sliders"/></svg><span>Design</span></button>
+    <button class="rail-button" id="nav-gen" aria-label="Write with AI" title="Write with AI"><svg><use href="#i-spark"/></svg><span>Create</span></button>
+    <div class="rail-spacer"></div>
+    <button class="rail-button" id="help" title="Quick guide" aria-label="Open quick guide"><svg><use href="#i-help"/></svg><span>Guide</span></button>
+    <span class="local-indicator" title="Running on your computer" aria-label="Running locally"></span>
+  </nav>
+  <aside class="editor-panel" aria-label="Story editor">
+    <div class="panel-heading"><div><p class="eyebrow">THE STARTING POINT</p><h1>Your story, in words.</h1></div><button class="icon-button" id="new-scene" title="Add a scene" aria-label="Add a scene"><svg><use href="#i-plus"/></svg></button></div>
+    <div class="editor-tabs" role="tablist" aria-label="Editor panels"><button id="tab-script" class="selected" role="tab" aria-selected="true" aria-controls="script-panel">Script<span class="tab-count" id="scene-count">4</span></button><button id="tab-design" role="tab" aria-selected="false" aria-controls="design-panel" tabindex="-1">Design & sound</button><span class="file-extension">.explain</span></div>
+    <section id="script-panel" class="script-panel" role="tabpanel" aria-labelledby="tab-script">
+      <div class="file-bar"><span><span class="file-dot"></span><span id="file-name">a-little-clarity.explain</span></span><span class="live-tag">LIVE</span></div>
+      <div class="code-editor"><div id="line-numbers" aria-hidden="true"></div><div class="code-area"><pre id="highlight" aria-hidden="true"></pre><textarea id="src" aria-label="Explanation script" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
+      <div class="editor-footer"><span id="cursor">Ln 1, Col 1</span><button class="text-button" id="syntax-help">Syntax guide <span>↗</span></button></div>
+      <button id="open-gen" class="create-card"><span class="create-icon"><svg><use href="#i-spark"/></svg></span><span><strong>Start with a spark</strong><small>Turn a topic into a first draft with AI</small></span><svg class="create-arrow"><use href="#i-arrow"/></svg></button>
+    </section>
+    <section id="design-panel" class="design-panel" role="tabpanel" aria-labelledby="tab-design" hidden>
+      <p class="section-description">Set the mood. The layout takes care of itself.</p>
+      <fieldset><legend>Canvas</legend><label class="field">Format<select id="aspect" data-header="aspect"><option value="">Landscape · 16:9</option><option value="9:16">Portrait · 9:16</option><option value="1:1">Square · 1:1</option><option value="2.39:1">Cinema · 2.39:1</option></select></label><div class="field-row"><label class="field">Theme<select id="theme" data-header="theme"><option value="">Dark</option><option value="light">Light</option></select></label><label class="field">Background<select id="background" data-header="background"><option value="">Soft</option><option value="dots">Dots</option><option value="grid">Grid</option><option value="plain">Plain</option></select></label></div></fieldset>
+      <fieldset><legend>Personality</legend><label class="field">Style<select id="style" data-header="style"><option value="">Editorial</option></select></label><div class="field">Accent color<span id="swatches" class="swatches" role="group" aria-label="Accent color"></span></div><input type="hidden" id="accent" data-header="accent"><label class="field">Composition<select id="composition" data-header="composition"><option value="">Editorial · left aligned</option><option value="centered">Centered</option></select></label></fieldset>
+      <fieldset><legend>Movement</legend><div class="field-row"><label class="field">Camera<select id="camera" data-header="camera"><option value="">Still</option><option value="push">Push in</option><option value="pull">Pull out</option><option value="breathe">Breathe</option></select></label><label class="field">Transitions<select id="transitions" data-header="transitions"><option value="">Cut</option><option value="morph">Morph</option><option value="pan">Pan</option></select></label></div></fieldset>
+      <fieldset><legend>Sound</legend><label class="field">Narrator<select id="voice" data-header="voice"><option value="">Automatic · match language</option><option value="kokoro:af_heart">Heart · English</option><option value="kokoro:am_michael">Michael · English</option><option value="kokoro:bm_george">George · British English</option><option value="kokoro:hf_alpha">Alpha · Hindi</option><option value="kokoro:ef_dora">Dora · Spanish</option><option value="say:Samantha">Samantha · macOS</option></select></label><label class="field">Music<select id="music" data-header="music"><option value="">No music</option><option value="calm">Calm</option><option value="warm">Warm</option><option value="tense">Tense</option><option value="epic">Epic</option></select></label><p class="field-note">Sound is rendered on export. The live preview is silent.</p></fieldset>
+    </section>
+  </aside>
+  <main class="preview-panel">
+    <div class="workspace-heading"><div><p class="eyebrow">FROM WORDS TO WONDER</p><h2>The big picture.</h2></div><div class="preview-badges"><span id="format-badge" class="badge">16:9</span><span id="verified" class="verified"><span></span>Live preview</span></div></div>
+    <section class="stage-area" aria-label="Motion preview">
+      <div class="stage" id="stage"><canvas id="canvas" width="1920" height="1080" aria-label="Animated scene preview"></canvas><div id="stage-loading" class="stage-loading"><span class="loading-ring"></span><span>Giving your words a little shape…</span></div></div>
+      <div class="stage-caption"><span id="selected-label">01 <span>/</span> THE OPENING</span><span><svg><use href="#i-volume"/></svg>Silent preview</span></div>
+    </section>
+    <div class="playback"><div class="transport"><button id="previous" class="icon-button" title="Previous scene" aria-label="Previous scene"><svg><use href="#i-prev"/></svg></button><button id="play" class="play-button" title="Play (Space)" aria-label="Play preview" disabled><svg><use href="#i-play"/></svg></button><button id="next" class="icon-button" title="Next scene" aria-label="Next scene"><svg><use href="#i-next"/></svg></button></div><span id="clock" class="timecode">00:00 <span>/ 00:00</span></span><input type="range" id="scrub" min="0" max="1" step="0.01" value="0" aria-label="Preview position" disabled><button id="fullscreen" class="icon-button" title="Fullscreen preview" aria-label="Fullscreen preview"><svg><use href="#i-expand"/></svg></button></div>
+    <section class="storyboard" aria-label="Scene timeline"><div class="storyboard-heading"><h3>Storyline <span id="timeline-count">4 scenes</span></h3><span class="timeline-hint">A small script. A complete story.</span></div><div class="scene-track" id="scenes"></div></section>
+    <div id="diagnostics" class="diagnostics" hidden><div><strong id="diagnostic-title">Check your script</strong><button id="retry" class="text-button">Retry preview</button></div><pre id="diagnostic-message"></pre></div>
+    <footer class="workspace-footer"><span id="status" role="status"><span class="status-dot"></span>Ready when you are</span><span class="footer-note">Made with words. Built to be seen.</span></footer>
+  </main>
+</div>
+<input type="file" id="file-input" accept=".explain,text/plain" hidden>
+<div id="toast" class="toast" role="status" hidden></div>
+<dialog id="generate-dialog" aria-labelledby="generate-title"><div class="dialog-heading"><span class="dialog-icon"><svg><use href="#i-spark"/></svg></span><button class="icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div><p class="eyebrow">A BLANK PAGE IS JUST A BEGINNING</p><h2 id="generate-title">What’s the big idea?</h2><p class="dialog-intro">Give us a topic. Get an editable, ready-to-preview story.</p><form id="generate-form"><label class="field">Your topic<textarea id="topic" required maxlength="4000" placeholder="How a tiny coffee bean wakes up your brain…" rows="3"></textarea></label><div class="field-row"><label class="field">Language<select id="lang"><option value="en">English</option><option value="hi">Hindi</option><option value="es">Spanish</option></select></label><label class="field">Length<select id="seconds"><option value="30">About 30 seconds</option><option value="60" selected>About a minute</option><option value="90">About 90 seconds</option><option value="120">About two minutes</option></select></label></div><label class="field">Tone <span class="optional">optional</span><input id="tone" maxlength="300" placeholder="Curious and conversational"></label><p id="key-note" class="field-note"></p><p id="generation-status" class="form-status" role="status"></p><button class="primary full-width" id="generate-submit" type="submit"><svg><use href="#i-spark"/></svg>Write my first draft</button></form><div id="generated-result" hidden><p>Your draft is ready. Review it below; your current story stays recoverable when you use it.</p><pre id="generated-source" class="syntax-example" tabindex="0" aria-label="Generated script"></pre><button id="use-generated" class="primary full-width">Use this draft <svg><use href="#i-arrow"/></svg></button></div></dialog>
+<dialog id="templates-dialog" class="wide-dialog" aria-labelledby="templates-title"><div class="dialog-heading"><p class="eyebrow">BORROW A LITTLE INSPIRATION</p><button class="icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div><h2 id="templates-title">A good place to start.</h2><p class="dialog-intro">Pick a story, make it yours. Your current draft stays recoverable.</p><label class="sr-only" for="template-search">Search templates</label><input id="template-search" placeholder="Find a template…" type="search"><div id="template-list" class="template-list"></div><p id="template-status" class="form-status" role="status"></p></dialog>
+<dialog id="export-dialog" aria-labelledby="export-title"><div class="dialog-heading"><span class="dialog-icon"><svg><use href="#i-film"/></svg></span><button class="icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div><p class="eyebrow">READY FOR THE WORLD</p><h2 id="export-title">One story. Every format.</h2><p class="dialog-intro">Video, interactive web, and editable slides. All from your script.</p><form id="export-form"><label class="field">Export<select id="export-kind"><option value="video">Video + presentation</option><option value="slides">Presentation only · no video rendering</option></select></label><div class="field-row"><label class="field">Resolution<select id="quality"><option value="preview">720p · faster draft</option><option value="full">Full resolution</option></select></label><label class="field">Narration<select id="audio"><option value="yes">Include voice</option><option value="no">No narration</option></select></label></div><p class="field-note">First-time narration may download a voice model. Choose “No narration” for a quick export.</p><button class="primary full-width" type="submit" id="build"><svg><use href="#i-arrow"/></svg>Create export</button></form><section id="build-progress" class="build-progress" hidden aria-label="Export progress"><div class="build-state"><span id="build-spinner" class="loading-ring"></span><strong id="build-state">Preparing your export…</strong></div><pre id="build-log" aria-live="polite"></pre><button id="resume-poll" class="quiet" hidden>Reconnect to export</button></section><section id="build-result" hidden><video id="video" controls playsinline hidden></video><nav id="download-links" class="download-links" aria-label="Download exports"></nav></section></dialog>
+<dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><p class="eyebrow">SMALL LEARNING CURVE. BIG POSSIBILITIES.</p><button class="icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div><h2 id="help-title">Think in scenes.</h2><p class="dialog-intro">Each block becomes a scene. Indented lines add detail, and <code>say:</code> adds narration.</p><pre class="syntax-example"><b>title:</b> A very good question
+  sub: An even better explanation
+  say: Let’s start with something familiar.
+
+<b>flow:</b> An idea -&gt; A story -&gt; A spark
+
+<b>list:</b> Make it stick
+  - Keep it simple :: One idea at a time.
+  - Make it visual :: Show what you mean.</pre><p class="field-note">Try title, flow, steps, compare, chart, code, quote, and more in Templates. Design settings update the script for you.</p><div class="shortcuts"><span>Play / pause <kbd>Space</kbd></span><span>Download script <kbd>⌘ / Ctrl S</kbd></span><span>Refresh preview <kbd>⌘ / Ctrl ↵</kbd></span><span>Indent in editor <kbd>Tab</kbd></span></div><button id="restore" class="quiet full-width">Restore previous draft</button></dialog>
+</body>
+</html>

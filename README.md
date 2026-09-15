@@ -13,6 +13,18 @@ open out/how-coffee-affects-sleep/video.mp4
 npm run studio                                             # or: a local GUI at http://127.0.0.1:4500
 ```
 
+## A workspace for your next explanation
+
+Studio brings the script, design, and motion preview into one local workspace. Edit with syntax highlighting,
+pick a visual style, and scrub through the actual scene animations. The storyline lets you jump between scenes;
+double-click a scene to find it in the script. Drafts survive reloads, and replacing a story keeps a recovery copy.
+
+![Studio with a script editor, animated canvas, and scene timeline](docs/assets/studio.png)
+
+Start from a template, import a `.explain` file, or generate a first draft from a topic. Export a narrated video
+or just a presentation, then download the formats actually produced. Editing and silent previews need no model
+key; AI drafting sends the topic to your configured provider. See [the Studio guide](docs/CLI.md#studio).
+
 Requires Node 20+ and `ffmpeg`. Clone to a short path (for example `~/explain`): espeak-ng, used by the Kokoro
 voice, breaks on paths longer than about 150 characters and `doctor` warns about it. Layout, slides and the web
 player are fully offline. Narration is Kokoro-82M on
@@ -94,10 +106,11 @@ one-source-many-targets pipeline are the parts nothing else has.
 | `src/tts/` | narration engines (say, kokoro, indic), cache, captions, fonts per script |
 | `src/llm/` | outline → JSON → `.explain` generation with compile feedback |
 | `src/cli/` | commands, progress, config, doctor |
-| `tests/` | `npm run check` (tsc + 66 tests) |
+| `tests/` | `npm run check`: typecheck, compiler, output, HTTP, browser, and narration tests |
 | `docs/` | DSL, CLI, contracts, motion, TTS, generation, plan handoffs |
 
 ## Working on it
 
 `PLAN.md` lists the workstreams with strict file ownership so several agents can work in parallel; `CLAUDE.md`
-has the rules; `docs/TERMINALS.md` has the paste-ready prompts. MIT licence.
+has the rules; `docs/TERMINALS.md` has the paste-ready prompts. The [project review](docs/REVIEW.md) records the
+Studio improvements and the next engineering priorities. MIT licence.

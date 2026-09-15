@@ -17,8 +17,38 @@ explain gen "<topic>" [--lang hi] [--seconds 90] [-o file.explain]
 | `check` | parse, lay out, verify; prints one line per scene with duration and narration | nothing |
 | `watch` | rebuilds slides and the web player on every save, serves the output dir with live reload and an error overlay | slides, `index.html` |
 | `init` | starter `.explain` covering the common blocks, plus `explain.config.json` | two files |
-| `studio` | local GUI at http://127.0.0.1:4500: script on the left, live slides on the right, a topic box that writes the script, dropdowns for style, accent, theme, aspect, camera, music, transitions and voice, Build with stage progress and the video inline. One build at a time; nothing leaves your machine | `out-studio/builds/<id>/` |
+| `studio` | local editor with animated preview, design controls, templates, draft recovery, and video/presentation export. AI drafting calls the configured provider; editing and preview work without a key | `out-studio/builds/<id>/` |
 | `gen` | writes a `.explain` file from a topic with Gemini Flash; needs `GEMINI_API_KEY` (docs/GENERATION.md) | one file |
+
+## Studio
+
+Run `npm run studio` and open http://127.0.0.1:4500. Override the port and working directory with
+`npm run studio -- --port 4501 -o my-studio`.
+
+- **Write:** edit the highlighted `.explain` script, import a file, or choose a template. Changes automatically
+  recompile after a short pause. The last valid preview stays visible if an edit has an error.
+- **Design:** choose aspect ratio, theme, background, style, accent, composition, camera, transitions, narrator,
+  and music. The controls update the script; custom header values stay visible.
+- **Preview:** play the actual scene animations, scrub, select a thumbnail, or open fullscreen. Double-click a
+  thumbnail to jump to its source line. The preview is silent; narration can extend timing during export.
+- **Keep your work:** the current draft is saved in browser storage for this Studio address. Importing a file,
+  opening a template, or using an AI draft keeps the previous story under **Guide → Restore previous draft**.
+  Download a `.explain` copy for durable storage or to move between browsers. Relative image paths are resolved
+  from the Studio working directory; imported scripts do not upload their neighboring image files.
+- **Draft with AI:** add a provider key to `.env`, restart Studio, and use **Create**. Review the generated draft
+  before applying it. The topic is sent to the configured provider. No key is needed for other editing features.
+- **Export:** choose video plus presentation, or presentation only. Turn narration off for a quick build without
+  a voice model. The export captures the script at the moment you start; you can keep editing while it runs.
+  Progress survives a page reload while the server remains running. Finished exports include the exact
+  `source.explain` used and links to the formats that exist. Video is streamed with seek support.
+
+Keyboard shortcuts: **Space** plays/pauses outside the editor; **⌘/Ctrl S** downloads the script;
+**⌘/Ctrl Enter** refreshes the preview; **Tab** inserts two spaces in the editor. Tabs and dialogs support
+keyboard navigation. The layout also fits a phone, with the preview above the editor.
+
+Studio listens on loopback only. JSON endpoints enforce same-origin requests, bounded input size, and one
+active export. Previews use separate temporary source snapshots. Completed export files are retained in the
+working directory; draft storage and job polling are local to the browser and current server session.
 
 ## Config
 
