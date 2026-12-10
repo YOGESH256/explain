@@ -141,7 +141,7 @@ test('skill: SKILL.md has a name and a description that says when to use it', ()
 
 test('check: the reported total includes transition time', async () => {
   const r = await checkCli('transitions: pan\n\ntitle: One\n  say: First scene says a few words here.\n\nlist: Two\n  say: Second scene.\n  - a\n  - b\n\ntitle: Three\n  say: Third scene ends it.\n')
-  const head = Number(/scenes, ([\d.]+)s,/.exec(r.stdout)?.[1])
+  const head = Number(/scenes, about ([\d.]+)s,/.exec(r.stdout)?.[1])
   const sceneSum = [...r.stdout.matchAll(/^\s+\d+\. \w+\s+([\d.]+)s/gm)].reduce((a, m) => a + Number(m[1]), 0)
   const transSum = [...r.stdout.matchAll(/↳ \w+ ([\d.]+)s/g)].reduce((a, m) => a + Number(m[1]), 0)
   assert.ok(transSum > 1, `expected two pans, got ${transSum}s of transitions:\n${r.stdout}`)
@@ -151,11 +151,11 @@ test('check: the reported total includes transition time', async () => {
 // ---------- the length estimated before any speech exists is close to the spoken length ----------
 // Measured on 104 Kokoro clips (en and hi): a clip lasts about 0.31 s per word plus 0.85 s, and every cue adds a 0.35 s gap.
 
-const sceneSeconds = (scenes: ResolvedScene[]) => scenes.reduce((a, s) => a + s.dur, 0)
+const sceneSeconds = (scenes: ResolvedScene[]) => scenes.reduce((a, s) => a + (s.estDur ?? s.dur), 0)
 
 test('estimate: a scene of four one-word cues is not estimated as if it were four words in one breath', () => {
   const [scene] = layout('steps: Four stages\n  - Parse | a :: Parse.\n  - Solve | b :: Solve.\n  - Verify | c :: Verify.\n  - Render | d :: Render.\n')
-  assert.ok(scene.dur > 6, `estimated ${scene.dur.toFixed(1)}s; four cues take about 1.5 s each when spoken`)
+  assert.ok(scene.estDur! > 6, `estimated ${scene.estDur}s; four cues take about 1.5 s each when spoken`)
 })
 test('estimate: showcase scripts are estimated within 12 percent of their measured narrated length', () => {
   // measured: `explain build`, Narration line, seconds of scenes with kokoro voices on 2026-12-11
@@ -181,4 +181,22 @@ test('check: the summary names the style when one is set, not the theme it overr
   const r = await checkCli('style: paper\n\ntitle: Hello\n  say: Hi there.\n')
   assert.match(r.stdout, /16:9 paper/)
   assert.doesNotMatch(r.stdout, /16:9 dark/)
+})
+
+// ---------- the estimate is for display; it must never pad a narrated scene with silence ----------
+
+import { narrate, type TtsEngine } from '../src/tts/index.js'
+import { FADE } from '../src/core/draw.js'
+
+test('narration: a scene lasts as long as its speech, not as long as the estimate', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'explain-narr-'))
+  // a voice a little quicker than the estimate assumes: 0.31 s per word plus 0.25 s, against 0.31 s plus 0.85 s
+  const engine: TtsEngine = { name: 'test-brisk-voice', ext: 'wav', synth: async (t, out) => { await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', String(0.31 * t.trim().split(/\s+/).length + 0.25), out]) } }
+  {
+    const scenes = layout('steps: Four stages\n  - Parse | a :: First the script is parsed into scenes.\n  - Solve | b :: Then every box is solved by the constraint engine.\n  - Verify | c :: Then every single frame is verified.\n  - Render | d :: And finally the frames are rendered to video.\n')
+    await narrate(scenes, path.join(dir, 'out', 'audio'), engine)
+    const s = scenes[0], spoken = FADE + s.audio!.dur + 0.8
+    assert.ok(s.estDur! > spoken + 1.5, `the estimate (${s.estDur}) should sit above this brisk voice (${spoken.toFixed(1)}) for the test to mean anything`)
+    assert.ok(s.dur < spoken + 0.3, `scene lasts ${s.dur.toFixed(1)}s for ${spoken.toFixed(1)}s of speech: ${(s.dur - spoken).toFixed(1)}s of dead air`)
+  }
 })

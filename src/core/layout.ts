@@ -152,17 +152,23 @@ class Ctx {
   }
 }
 
+/** Display estimate per source scene, read back in layoutScenes (see ResolvedScene.estDur). */
+const EST = new WeakMap<Scene, number>()
+
 function duration(scene: Scene, lastEnter: number): number {
-  // Estimate of the narrated length before any speech exists, fitted to measured Kokoro clips (en, hi): a clip lasts
-  // about 0.31 s per word plus 0.85 s, each cue is followed by a 0.35 s gap, and the scene adds its fade and a tail
-  // (src/tts/index.ts). Counting words alone made a scene of many short cues look half as long as it is.
-  // Hindi clips measured slower and with a longer tail (0.345 s per word plus 1.2 s); used for every non-Latin script.
+  const count = (text: string) => text.trim().split(/\s+/).filter(Boolean).length
+  // Floor used for layout and motion. Deliberately low: narration stretches a scene, it never shortens one.
+  const floor = scene.say ? count(scene.say) / 2.6 + 1 : 0
+  // Estimate shown by `check`, fitted to measured Kokoro clips: a clip lasts about 0.31 s per word plus 0.85 s
+  // (Hindi: 0.345 and 1.2, used for every non-Latin script), each cue is followed by a 0.35 s gap, and the scene adds
+  // its fade and a tail (src/tts/index.ts). Counting words alone made a scene of many short cues look half as long.
   const [perWord, perClip] = DOC_SCRIPT === 'latin' ? [0.31, 0.85] : [0.345, 1.2]
-  const clip = (text: string) => perWord * text.trim().split(/\s+/).filter(Boolean).length + perClip
+  const clip = (text: string) => perWord * count(text) + perClip
   const cues = scene.segments && scene.segments.length > 1 ? scene.segments : undefined
   const speech = cues ? cues.reduce((a, c) => a + clip(c.text) + 0.35 + (c.pauseBefore ?? 0), 0) : scene.say ? clip(scene.say) : 0
-  const spoken = speech ? 0.3 + speech + 0.8 : 0
-  return Math.max(scene.dur ?? 0, spoken, lastEnter + 1.8, 3)
+  const quiet = Math.max(scene.dur ?? 0, lastEnter + 1.8, 3)
+  EST.set(scene, Math.max(quiet, speech ? 0.3 + speech + 0.8 : 0))
+  return Math.max(quiet, floor)
 }
 
 // ---------- scene layouts ----------
@@ -923,7 +929,7 @@ function layoutScenes(scenes: Scene[], m: Measurer, meta: DocMeta): ResolvedScen
       const drift = r.camera || !meta.camera || meta.camera === 'static' ? undefined
         : meta.camera === 'push' ? { from: 1, to: 1.035 } : meta.camera === 'pull' ? { from: 1.035, to: 1 } : { from: 1.015, to: 1.03 }
       const sfx: ResolvedScene['sfx'] = meta.sfx === false ? [] : s.kind === 'beat' ? [{ at: 0.05, kind: 'hit' }] : []
-      return { ...r, elems: [bg, ...r.elems], segments: s.segments, size: { w: G.W, h: G.H }, theme: meta.theme, background: meta.background ?? 'soft', palette: T, drift, look: meta.look, focusStyle: meta.focus, sfx }
+      return { ...r, estDur: EST.get(s), elems: [bg, ...r.elems], segments: s.segments, size: { w: G.W, h: G.H }, theme: meta.theme, background: meta.background ?? 'soft', palette: T, drift, look: meta.look, focusStyle: meta.focus, sfx }
     }
     catch (e) {
       if (e instanceof Error && /unsatisfiable/.test(e.message))

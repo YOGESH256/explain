@@ -39,3 +39,6 @@ to `{ port, close }`.
   video length including transitions. Goldens of the three examples with `camera:` drift refreshed: their settled
   frame is sampled at a different drift position. A flow that cannot fit a portrait frame gets a portrait hint.
 - `src/cli/build.ts` (I): `video-silent.mp4` is removed after muxing.
+- Correction, same day: the cue-aware estimate is display only (`ResolvedScene.estDur`, optional, new). `dur` keeps
+  the old low floor. As first written the estimate was also the floor, so a voice quicker than the estimate left
+  silence at the end of every scene. Goldens of design-pass and last-packet-trailer are back to their earlier values.

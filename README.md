@@ -31,11 +31,11 @@ The scripts behind the demo are in [`examples/showcase/`](examples/showcase):
 
 ## The idea
 
-Tools that have a model write animation code (Manim, Remotion, HTML) get layout wrong often enough that each has
-a repair stage: render, find the collisions, ask the model to fix them, render again.
+Tools that have a model write animation code (for Manim, Remotion or HTML) get layout wrong often enough that
+they add a repair stage: render, find the collisions, ask the model to fix them, render again.
 
-Here the script cannot contain a coordinate. It says *what to show and what to say*; a
-[Cassowary](https://github.com/lume/kiwi) solver decides *where*, under required rules: inside the frame, never
+Here the script cannot contain a coordinate. It says *what to show and what to say*; a Cassowary constraint
+solver ([Kiwi](https://github.com/lume/kiwi)) decides *where*, under required rules: inside the frame, never
 touching a sibling, shrink text before anything moves, never below a readable size. If the rules cannot all
 hold, the build stops with one line: which script line, and what to shorten. A verifier then replays every frame
 of every scene and transition before anything is rendered.
@@ -57,22 +57,27 @@ worked example.
 
 ## Quick start
 
-Requires Node 20+ and `ffmpeg`.
+Requires Node 20+ and `ffmpeg`. The neural voice also needs [`uv`](https://docs.astral.sh/uv/).
 
 ```sh
-git clone <this repository> explain && cd explain
+git clone https://github.com/YOGESH256/explain.git && cd explain
 npm install
 npm run explain -- doctor                                   # checks ffmpeg, fonts, voices
-npm run explain -- examples/showcase/upi-payments.explain -o out-upi
+
+# no extra setup (macOS system voice); anywhere else use --no-audio
+npm run explain -- examples/showcase/upi-payments.explain -o out-upi --voice say:Samantha
 open out-upi/video.mp4 out-upi/slides.pdf out-upi/index.html
+
+# the neural voice the demos use: drop --voice
+npm run explain -- examples/showcase/upi-payments.explain -o out-upi
 ```
 
-`npm run check` runs the type checker and the full test suite.
+`npm run check` runs the type checker and the full test suite. `npm link` puts `explain` on your PATH.
 
-Narration is generated on your machine: Kokoro-82M through a small Python sidecar (`uv`, about 330 MB of
-weights on first use), or the macOS system voice with no setup (`--voice say:Samantha`). Nothing leaves the
-machine unless you ask a model to draft a script. Clone to a short path: the speech front end fails on paths
-longer than about 150 characters, and `doctor` warns about it.
+The neural voice is Kokoro-82M, run on your CPU by a small Python sidecar. Its first use is slow: `uv` installs
+about 1.2 GB of Python packages and downloads about 310 MB of model weights. After that one-time download,
+nothing leaves the machine unless you ask a model to draft a script. Clone to a short path: the speech front
+end fails on paths longer than about 150 characters, and `doctor` warns about it.
 
 ## Use it from an AI agent
 
@@ -81,13 +86,13 @@ the script, `explain check` answers in under a second with either the scene list
 there is nothing to look at and repair.
 
 [`skills/explain-video`](skills/explain-video/SKILL.md) is a ready skill for Claude Code and other agents that
-read `SKILL.md` files. Copy the folder into your agent's skills directory (for Claude Code,
-`~/.claude/skills/`), then ask for "a 60 second explainer of this document".
+read `SKILL.md` files. Put `explain` on your PATH (`npm link`), copy the folder into your agent's skills
+directory (for Claude Code, `~/.claude/skills/`), then ask for "a 60 second explainer of this document".
 
 ```
 $ explain check talk.explain
-talk.explain: ok. 5 scenes, 43.1s, 16:9 dark, 1292 frames verified
-   2. flow      14.1s  say: The vaccine carries a harmless piece of a germ. …
+talk.explain: ok. 5 scenes, about 44.4s, 16:9 dark, 1292 frames verified
+   2. flow      16.4s  say: The vaccine carries a harmless piece of a germ. …
       icons: Vaccine=syringe, Immune cells=shield, Antibodies=crosshair, Memory cells=brain
 
 $ explain check crowded.explain
@@ -107,7 +112,8 @@ explain doctor                        environment check with fixes
 ```
 
 `explain <file>` is shorthand for `build`. In a checkout, run `npm run explain -- <args>`. `make` needs
-`OPENROUTER_API_KEY` or `GEMINI_API_KEY` in `.env`; nothing else calls a model. Details: [docs/CLI.md](docs/CLI.md).
+`OPENROUTER_API_KEY` or `GEMINI_API_KEY` in `.env`. Only `make`, `gen` and Studio's "draft with AI" call a
+model. Details: [docs/CLI.md](docs/CLI.md).
 
 ## The format
 
@@ -153,9 +159,10 @@ Working prototype, used end to end on macOS. Known limits:
 
 ## Background
 
-The approach came out of a survey of open explainer-video generators (Code2Video, TheoremExplainAgent,
-Manim-based agents, HyperFrames, Remotion): all of them check or repair layout after generating it. This
-project tests the opposite bet, that a declarative script plus a solver removes the repair loop.
+The approach came out of a survey of open explainer-video generators and video-as-code tools (Code2Video,
+OmniManim, SGA, TheoremExplainAgent, HyperFrames). Where they deal with layout at all, they do it after
+generating: a vision critic, a geometry check or a lint pass, then a fix. This project tests the opposite bet,
+that a declarative script plus a solver removes the repair loop.
 
 How the code was built: with AI coding agents working in parallel under written rules and file ownership
 (`PLAN.md`, `CLAUDE.md`, `docs/CONTRACTS.md`), and a test suite each change must pass.

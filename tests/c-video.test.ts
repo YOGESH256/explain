@@ -68,15 +68,15 @@ const goldens: Record<string, { zero: string; visible: string }> = {
   },
   "showcase/upi-payments.explain": {
     "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
-    "visible": "20286c17b24cb30e35d5f243f19daff364efeb1cf235b32f66dea90937f0c7f5"
+    "visible": "d4ea678a1adf2ce74f3ad678115bb37560cfb3349c556aa0b243c787d22c5482"
   },
   "showcase/design-pass.explain": {
     "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
-    "visible": "093ee4dc16dfc8c48dd7ff94720cd9fe05591e061643f006855c95013870d48f"
+    "visible": "c15c23cc1da2ed250342f1f13bb3e57353c6c5694f485519951debac3a487192"
   },
   "showcase/last-packet-trailer.explain": {
     "zero": "7ae85c1e16be6ff80716fb66fa8877b81ae37baa2ef4e2abb65d63068dcb5a4b",
-    "visible": "0c50c2ccba0d4698750dcd40b49ff237e3a32f1e65bcefa1db6f8e90870f7267"
+    "visible": "49101a63cd6bc1d757a5ff9f6743b358dcc5e974bf8f02a784410b8b37da7e92"
   },
   "showcase/paani-ka-chakra.explain": {
     "zero": "5e475eb21467fc54b05a9ba1f2626b92a5df7f3add07ef47e97c2b31fa9878cb",

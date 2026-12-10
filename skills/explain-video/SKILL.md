@@ -16,7 +16,7 @@ Write the script yourself. `make` and `gen` call an outside model and are not fo
 
 1. Write `<name>.explain`. Syntax and all 22 scene kinds: [reference.md](reference.md) (read it once, in full).
 2. `explain check <file>`: under a second. Fix every error and `!` warning, then read what it prints:
-   - first line: the estimated video length, usually within 10 percent of the final one;
+   - first line: `about N s`, the estimated video length, usually within 10 percent of the final one;
    - `icons:` the picture each flow node and grid card got; `none` means no picture;
    - `↳ morph` or `↳ pan` under a scene is its transition; no such line means a plain cut.
    Revise until the estimate is on target. This step costs nothing; do the length work here.

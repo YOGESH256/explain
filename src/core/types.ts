@@ -90,6 +90,9 @@ export interface ResolvedScene {
   kind: Scene['kind']
   elems: Elem[]
   dur: number
+  /** Narrated length estimated before any speech exists; for display only (`check`). `dur` stays the conservative
+   *  floor that layout and motion are built on, so a real clip shorter than the estimate never leaves dead air. */
+  estDur?: number
   say?: string
   camera?: CameraMove
   /** narration clip, starts at FADE seconds into the scene; cues are clip-relative, one per segment */

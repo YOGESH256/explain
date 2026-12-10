@@ -131,9 +131,12 @@ export async function check(file: string, cfg: Config): Promise<number> {
   })
   icons.forEach((xs, i) => xs.forEach((x) => { if (x.unknown) console.error(`  ! scene ${i + 1}: unknown icon "@${x.unknown}" on "${x.label}"; any Lucide icon name works (lucide.dev/icons)`) }))
   const extra = [doc.meta.lang && `lang ${doc.meta.lang}`, doc.meta.voice && `voice ${doc.meta.voice}`, extractParams(r.source).length && `${extractParams(r.source).length} params`].filter(Boolean).join(', ')
-  console.log(`${file}: ok. ${scenes.length} scenes, ${totalDuration(scenes).toFixed(1)}s, ${doc.meta.aspect} ${doc.meta.style ?? doc.meta.theme}${extra ? ', ' + extra : ''}, ${check.frames} frames verified`)
+  // Before narration exists, show the estimated narrated length (scenes plus transitions), not the layout floor.
+  const est = (s: (typeof scenes)[number]) => s.estDur ?? s.dur
+  const estTotal = scenes.reduce((a, s, i) => a + est(s) + (s.transition && i < scenes.length - 1 ? s.transition.duration : 0), 0)
+  console.log(`${file}: ok. ${scenes.length} scenes, about ${estTotal.toFixed(1)}s, ${doc.meta.aspect} ${doc.meta.style ?? doc.meta.theme}${extra ? ', ' + extra : ''}, ${check.frames} frames verified`)
   scenes.forEach((s, i) => {
-    console.log(`  ${String(i + 1).padStart(2)}. ${s.kind.padEnd(9)} ${s.dur.toFixed(1)}s${s.say ? '  say: ' + s.say.slice(0, 60) + (s.say.length > 60 ? '…' : '') : ''}`)
+    console.log(`  ${String(i + 1).padStart(2)}. ${s.kind.padEnd(9)} ${est(s).toFixed(1)}s${s.say ? '  say: ' + s.say.slice(0, 60) + (s.say.length > 60 ? '…' : '') : ''}`)
     if (icons[i]?.length) console.log(`      icons: ${icons[i].map((x) => `${x.label}=${x.name}`).join(', ')}`)
     if (s.transition) console.log(`      ↳ ${s.transition.kind} ${s.transition.duration}s (${s.transition.mode}${s.transition.shared.length ? ', shared: ' + s.transition.shared.map((x) => x.split(':')[1]).join(', ') : ''})`)
   })
