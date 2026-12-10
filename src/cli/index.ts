@@ -1,4 +1,4 @@
-import { loadConfig } from './config.js'
+import { loadConfig as loadConfigOrThrow, UsageError } from './config.js'
 import { readFileSync } from 'node:fs'
 
 /** Load KEY=value lines from ./.env into process.env (never overrides an existing variable). No dependency. */
@@ -29,6 +29,9 @@ usage
 
   explain <file.explain> ...              same as build
 settings also come from explain.config.json (next to the file or in cwd); flags win.`
+
+/** Config with flags applied; a bad flag is a one-line message and exit 1. */
+const loadConfig = (file: string, args: string[]) => loadConfigOrThrow(file, args).catch((e) => { if (!(e instanceof UsageError)) throw e; console.error(`explain: ${e.message}`); process.exit(1) })
 
 const argv = process.argv.slice(2)
 const [first, ...rest] = argv

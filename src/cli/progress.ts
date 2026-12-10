@@ -19,6 +19,8 @@ export class Progress {
     this.finishLine(true)
   }
   fail(msg: string) { this.finishLine(); this.out.write(`✗ ${msg}\n`) }
+  /** A notice that is not a failure; the current stage keeps running. */
+  warn(msg: string) { this.finishLine(); this.out.write(`! ${msg}\n`) }
   total() { return ((Date.now() - this.t0) / 1000).toFixed(1) }
 
   private label(done = false) { return `${done ? '✓' : '·'} [${this.i + 1}/${this.stages.length}] ${this.stages[this.i].padEnd(10)}` }

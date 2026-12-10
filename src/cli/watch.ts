@@ -1,6 +1,7 @@
 import { watch as fsWatch } from 'node:fs'
 import { readFile, stat, realpath } from 'node:fs/promises'
 import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { compile } from './compile.js'
 import { renderSlides } from '../targets/slides.js'
@@ -9,8 +10,8 @@ import type { Config } from './config.js'
 
 const MIME: Record<string, string> = { '.html': 'text/html', '.png': 'image/png', '.json': 'application/json', '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4' }
 
-/** Rebuild slides + web player on save, serve the output dir, live-reload the wrapper page. */
-export async function watch(file: string, cfg: Config) {
+/** Rebuild slides + web player on save, serve the output dir, live-reload the wrapper page. Resolves once it is listening. */
+export async function watch(file: string, cfg: Config): Promise<{ port: number; close(): Promise<void> }> {
   const clients = new Set<ServerResponse>()
   const push = (type: string, data = '') => { for (const c of clients) c.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`) }
   let lastError = ''
@@ -26,9 +27,15 @@ export async function watch(file: string, cfg: Config) {
   }
   await build()
   let timer: NodeJS.Timeout | undefined
-  fsWatch(file, () => { clearTimeout(timer); timer = setTimeout(build, 150) })
+  const watcher = fsWatch(file, () => { clearTimeout(timer); timer = setTimeout(build, 150) })
 
   const server = createServer(async (req, res) => {
+    // Answer only our own page. The Host check stops DNS rebinding (another site resolving its name to 127.0.0.1 to read
+    // the output folder); the Origin and Sec-Fetch-Site checks stop other sites from fetching files through the browser.
+    const host = req.headers.host, own = req.socket.localPort
+    if ((host !== `127.0.0.1:${own}` && host !== `localhost:${own}`) || (req.headers.origin && req.headers.origin !== `http://${host}`) || req.headers['sec-fetch-site'] === 'cross-site') {
+      res.writeHead(403); res.end('explain watch is available on localhost only'); return
+    }
     const url = new URL(req.url ?? '/', 'http://x')
     if (url.pathname === '/__events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
@@ -50,7 +57,18 @@ export async function watch(file: string, cfg: Config) {
       res.end(await readFile(f))
     } catch { res.writeHead(404); res.end('not found') }
   })
-  server.listen(cfg.port, '127.0.0.1', () => console.log(`watching ${file}\nopen http://127.0.0.1:${cfg.port}/`))
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(cfg.port, '127.0.0.1', resolve) })
+  const port = (server.address() as AddressInfo).port
+  console.log(`watching ${file}\nopen http://127.0.0.1:${port}/`)
+  return {
+    port,
+    async close() {
+      watcher.close(); clearTimeout(timer)
+      for (const c of clients) c.end()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    },
+  }
 }
 
 const WRAPPER = `<!doctype html><meta charset="utf-8"><title>explain watch</title>

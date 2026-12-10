@@ -77,7 +77,17 @@ it does not synthesize independent subject motion.
 { "out": "out", "fps": 30, "voice": "say:Samantha", "audio": true, "video": true, "web": true, "preview": false, "port": 4400 }
 ```
 
-Voice resolution: `--voice` flag, else config, else the file's `voice:` header, else `say:Samantha`. Engines: `say:`, `kokoro:`, `indic:` (docs/TTS.md).
+Voice resolution: `--voice` flag, else config, else the file's `voice:` header, else the default for the file's
+`lang:` (a Kokoro voice for en, hi, es, fr, it, pt, ja, zh; `say:Samantha` otherwise). If that default cannot load
+(Kokoro not installed, the model download refused), an English build on macOS falls back to `say:Samantha` and says
+so; a voice you chose is never swapped, and other languages fail with the reason and a hint.
+Engines: `say:`, `kokoro:`, `indic:` (docs/TTS.md).
+
+`build` and `make` check for `ffmpeg` and `ffprobe` before doing anything (`make` before the model is called);
+`--no-video --no-audio` needs neither. `--fps` takes a whole number from 1 to 120.
+
+`watch` serves the output folder on `127.0.0.1` and answers only requests addressed to `127.0.0.1:<port>` or
+`localhost:<port>` from its own page; anything else gets 403.
 Captions (`captions.srt`, `captions.vtt`) are always written. Explorable mode turns on when the file has `param:` headers.
 
 ```json

@@ -1,9 +1,13 @@
 import type { Scene, Document, DocMeta, Segment, TransitionKind } from './types.js'
 import { STYLES, ACCENTS } from './types.js'
 import { DEFAULT_META, ASPECTS } from './types.js'
+import { stripIcon } from './icons.js'
 
 const SCENE_KINDS = new Set(['title', 'compare', 'flow', 'zoom', 'callout', 'list', 'equation', 'timeline', 'steps', 'grid', 'code', 'table', 'quote', 'image', 'chart', 'number', 'beat', 'tree', 'cells', 'slate', 'reveal', 'dialogue'])
 const HEADER_KEYS = new Set(['theme', 'aspect', 'lang', 'voice', 'font', 'param', 'background', 'icons', 'transitions', 'style', 'camera', 'look', 'focus', 'music', 'sfx', 'voices', 'composition', 'accent'])
+
+/** How a flow node is referred to by name: without its `@icon`, case and outer spaces ignored. */
+const nodeName = (label: string) => stripIcon(label.trim()).trim().toLowerCase()
 
 export class DslError extends Error {
   constructor(public line: number, msg: string) { super(`line ${line}: ${msg}`) }
@@ -34,14 +38,16 @@ const splitSay = (s: string): [string, string | undefined] => { const i = s.inde
 
 /** Parse a .explain file: optional header lines (theme, aspect, lang, voice, font), then one block per scene. */
 export function parseDocument(src: string): Document {
-  type Raw = { kind: string; head: string; props: Record<string, string>; items: string[]; depths: number[]; line: number }
+  type Raw = { kind: string; head: string; props: Record<string, string>; propLines: Record<string, number>; items: string[]; depths: number[]; line: number }
   const meta: DocMeta = { ...DEFAULT_META }
   let cur: Raw | null = null
   const raws: Raw[] = []
   src.split(/\r?\n/).forEach((rawLine, i) => {
     const ln = i + 1
     const verbatim = cur?.kind === 'code' && /^\s/.test(rawLine) // code items keep '#' and inner spacing
-    const line = verbatim ? rawLine : rawLine.replace(/\s+#.*$/, '')
+    // A comment is a `#` that stands alone: after a space and followed by a space or the line end. `#42`, `#general`
+    // and `#ff8800` are text.
+    const line = verbatim ? rawLine : rawLine.replace(/\s+#(?:\s.*)?$/, '')
     if (!line.trim() || (!verbatim && line.trim().startsWith('#'))) return
     const indented = /^\s/.test(line)
     if (!indented) {
@@ -53,7 +59,7 @@ export function parseDocument(src: string): Document {
         setMeta(meta, m[1], unq(m[2]), ln); return
       }
       if (!SCENE_KINDS.has(m[1])) throw new DslError(ln, `unknown block "${m[1]}" (known: ${[...SCENE_KINDS].join(', ')})`)
-      cur = { kind: m[1], head: m[2], props: {}, items: [], depths: [], line: ln }
+      cur = { kind: m[1], head: m[2], props: {}, propLines: {}, items: [], depths: [], line: ln }
       raws.push(cur)
     } else {
       if (!cur) throw new DslError(ln, 'indented line before any block')
@@ -64,7 +70,7 @@ export function parseDocument(src: string): Document {
       else {
         const m = t.trim().match(/^([a-z]+):\s*(.*)$/)
         if (!m) throw new DslError(ln, `expected "key: value" or "- item"`)
-        cur.props[m[1]] = m[2]
+        cur.props[m[1]] = m[2]; cur.propLines[m[1]] = ln
       }
     }
   })
@@ -80,7 +86,15 @@ export function parseDocument(src: string): Document {
     itemSay.forEach((sy, i) => { if (sy) segments.push({ text: sy, item: i }) })
     const paused = withPauses(segments)
     const say = paused.length ? paused.map((x) => x.text).join(' ') : undefined
-    const base = { line: r.line, say, segments: paused.length > 1 || paused.some((x) => x.item !== undefined) ? paused : undefined, dur: r.props.dur ? parseFloat(r.props.dur) : undefined,
+    /** A numeric property (`4`, `4.5`, `3s`, `1,000`), or a syntax error on the property's own line. */
+    const num = (k: string, positive = false): number | undefined => {
+      const raw = r.props[k]
+      if (!raw) return undefined
+      const m = unq(raw).replace(/,/g, '').match(/^([-+]?(?:\d+\.?\d*|\.\d+))\s*s?$/), v = m ? parseFloat(m[1]) : NaN
+      if (!Number.isFinite(v) || (positive && v <= 0)) throw new DslError(r.propLines[k] ?? r.line, `${k} must be a ${positive ? 'positive ' : ''}number, got "${raw}"`)
+      return v
+    }
+    const base = { line: r.line, say, segments: paused.length > 1 || paused.some((x) => x.item !== undefined) ? paused : undefined, dur: num('dur', true),
       transition: r.props.transition ? parseTransition(r.props.transition, r.line) : undefined }
     const opt = (k: string) => (r.props[k] !== undefined ? unq(r.props[k]) : undefined)
     switch (r.kind) {
@@ -98,14 +112,19 @@ export function parseDocument(src: string): Document {
         const nodeSay: (string | null)[] = nodes.map(() => null)
         const segs: Segment[] = intro ? [{ text: intro }] : []
         r.items.forEach((it, i) => {
-          const k = nodes.findIndex((n) => n.toLowerCase() === it.trim().toLowerCase())
-          if (k < 0) throw new DslError(r.line, `flow item "${it}" is not one of the nodes (${nodes.join(', ')})`)
+          const k = nodes.findIndex((n) => nodeName(n) === nodeName(it))
+          if (k < 0) throw new DslError(r.line, `flow item "${it}" is not one of the nodes (${nodes.map(stripIcon).join(', ')})`)
           if (itemSay[i]) { nodeSay[k] = itemSay[i]; segs.push({ text: itemSay[i]!, item: k }) }
         })
         const psegs = withPauses(segs), fsay = psegs.length ? psegs.map((x) => x.text).join(' ') : undefined
         scenes.push({ kind: 'flow', nodes, title: opt('title'), nodeSay: nodeSay.some(Boolean) ? nodeSay : undefined, ...base, say: fsay, segments: psegs.length > 1 || psegs.some((x) => x.item !== undefined) ? psegs : undefined }); break
       }
-      case 'zoom': scenes.push({ kind: 'zoom', target: unq(r.head), note: opt('note'), ...base }); break
+      case 'zoom': {
+        const target = unq(r.head), prev = scenes.filter((x): x is Extract<Scene, { kind: 'flow' }> => x.kind === 'flow').pop()
+        if (!prev) throw new DslError(r.line, '"zoom" needs a "flow" block before it; it zooms into one of that flow\'s nodes')
+        if (!prev.nodes.some((n) => nodeName(n) === nodeName(target))) throw new DslError(r.line, `zoom target "${target}" is not a node of the flow before it (${prev.nodes.map(stripIcon).join(', ')})`)
+        scenes.push({ kind: 'zoom', target, note: opt('note'), ...base }); break
+      }
       case 'callout': scenes.push({ kind: 'callout', text: unq(r.head), title: opt('title'), ...base }); break
       case 'list': scenes.push({ kind: 'list', title: unq(r.head), items: r.items.map(unq), ...base }); break
       case 'equation': scenes.push({ kind: 'equation', expr: unq(r.head), caption: opt('caption'), ...base }); break
@@ -149,8 +168,7 @@ export function parseDocument(src: string): Document {
         if (r.items.length < 2 || r.items.length > 12) throw new DslError(r.line, 'chart needs 2 to 12 "- label | value" items')
         const data = r.items.map((it) => { const [label, v] = splitBar(it); const value = parseFloat((v ?? '').replace(/[,%]/g, '')); if (!Number.isFinite(value)) throw new DslError(r.line, `chart value "${v}" is not a number`); return { label, value } })
         if (chart === 'pie' && data.some((d) => d.value < 0)) throw new DslError(r.line, 'pie values must be positive')
-        const max = r.props.max ? parseFloat(r.props.max) : undefined
-        scenes.push({ kind: 'chart', chart, title: opt('title'), unit: opt('unit'), max, data, ...base }); break
+        scenes.push({ kind: 'chart', chart, title: opt('title'), unit: opt('unit'), max: num('max', true), data, ...base }); break
       }
       case 'tree': {
         if (r.items.length < 2 || r.items.length > 20) throw new DslError(r.line, 'tree needs 2 to 20 items; indent children by two more spaces')
@@ -192,8 +210,8 @@ export function parseDocument(src: string): Document {
         const m = unq(r.head).match(/^([^\d\-+.]*)\s*([-+]?[\d,]*\.?\d+)\s*(.*)$/)
         if (!m) throw new DslError(r.line, 'number needs a value, e.g. "number: 8,760 hours" or "number: $1.2M"')
         const value = parseFloat(m[2].replace(/,/g, '')), decimals = (m[2].split('.')[1] ?? '').length
-        const over = r.props.over === 'scene' ? 'scene' as const : r.props.over ? parseFloat(r.props.over) : undefined
-        scenes.push({ kind: 'number', value, decimals, prefix: m[1].trim(), suffix: m[3].trim(), from: r.props.from ? parseFloat(r.props.from) : undefined, label: opt('label'), over, ...base }); break
+        const over = r.props.over === 'scene' ? 'scene' as const : num('over', true)
+        scenes.push({ kind: 'number', value, decimals, prefix: m[1].trim(), suffix: m[3].trim(), from: num('from'), label: opt('label'), over, ...base }); break
       }
     }
   }

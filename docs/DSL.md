@@ -1,8 +1,10 @@
 # .explain format
 
 Line based. A non-indented `kind: head` starts a scene. Indented `key: value` lines are properties,
-indented `- item` lines are items. `#` starts a comment (except inside `code` items). Quote a value with
-`"` or `'` if it contains `#`.
+indented `- item` lines are items. A `#` starts a comment when it begins a line or stands alone after a space
+(`- Cache # why this matters`); inside `code` items nothing is a comment. A `#` attached to a word is text, so
+`#42`, `#general` and `accent: #ff8800` need no quotes. Numeric properties (`dur`, `max`, `over`, `from`) must be
+numbers; anything else is a syntax error on that line.
 
 ## Header (optional, before the first block)
 
@@ -36,12 +38,12 @@ Common properties on every block: `say:` narration text (drives duration and TTS
 |---|---|---|---|
 | `title` | text | `sub` | |
 | `flow` | `A -> B -> C` | `title` | |
-| `zoom` | node name from the previous `flow` | `note` | |
+| `zoom` | node name from the previous `flow`, without its `@icon` | `note` | |
 | `compare` | `Left \| Right` | | `left \| right` |
 | `callout` | body | `title` | |
 | `list` | title | | items |
 | `equation` | TeX (MathJax): `\frac{a}{b}`, `\sum_{i=1}^n`, `\text{words}` | `caption` | |
-| `timeline` | title | | `when \| label` (numeric `when` places ticks proportionally) |
+| `timeline` | title | | `when \| label`; ticks are placed to scale when every `when` is a rising quantity in one unit (`1991`, `50 ms`), otherwise evenly (`27 Jun`, `8 Jul`) |
 | `steps` | title (optional) | | `title \| body` numbered, revealed in order |
 | `grid` | title (optional) | | `title \| body`, 2 to 6 cards, 2 or 3 columns |
 | `code` | title (optional) | `lang`, `highlight: 2,4-6` | one item per line, verbatim; `-` alone is a blank line |
@@ -70,6 +72,9 @@ steps: The handshake
 flow: You -> Wi-Fi -> Bank
   - Wi-Fi :: It goes through the coffee shop's Wi-Fi.
 ```
+
+A node with a forced icon (`flow: @server Client -> @cloud Cache`) is referred to by its name alone: `- Cache :: ...`,
+`zoom: Cache`.
 
 ## Transitions and continuity
 

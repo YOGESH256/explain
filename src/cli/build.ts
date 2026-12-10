@@ -1,7 +1,9 @@
 import { writeFile, mkdir, rename, rm, readdir, cp } from 'node:fs/promises'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
 import { compile, total } from './compile.js'
 import type { Config } from './config.js'
+import type { Compiled } from './compile.js'
 import { Progress, logRouter } from './progress.js'
 import { renderVideo, muxAudio } from '../targets/video.js'
 import { renderSlides, renderPdf } from '../targets/slides.js'
@@ -19,27 +21,53 @@ export const BUILD_STAGES = ['Layout', 'Narration', 'Slides', 'Web', 'Video']
 
 /** Build every output for one .explain file, reporting each stage. Returns the exit code. */
 export async function build(file: string, cfg: Config, p = new Progress(BUILD_STAGES)): Promise<number> {
-  const log = logRouter(p)
+  const missing = await ffmpegMissing(cfg)
+  if (missing) { p.fail(missing); return 1 }
   p.start('Layout', path.basename(file))
   const r = await compile(file, cfg.fps)
   if ('error' in r) { p.fail(r.error); return r.error.includes('verifier') ? 2 : 1 }
-  const { doc, scenes, check, source, warnings } = r
-  for (const w of warnings) console.error(`  ! scene ${w.scene}: ${w.message}`)
+  for (const w of r.warnings) console.error(`  ! scene ${w.scene}: ${w.message}`)
   // Build into a staging dir next to the destination, then move files in at the end: a failed build never
   // leaves a half-written destination, and a previous good build stays intact until the new one is complete.
   const finalOut = cfg.out
   const staging = `${finalOut}.building`
   await rm(staging, { recursive: true, force: true })
   await mkdir(staging, { recursive: true })
-  cfg = { ...cfg, out: staging }
+  // Whatever happens below (a failed stage, a thrown error), the staging folder does not outlive the build.
+  try { return await buildStaged(file, { ...cfg, out: staging }, finalOut, r, p) }
+  finally { await rm(staging, { recursive: true, force: true }) }
+}
+
+/** video and narration both shell out to ffmpeg/ffprobe; say so before any work (or any paid model call) is done. */
+export async function ffmpegMissing(cfg: Pick<Config, 'audio' | 'video'>): Promise<string | null> {
+  if (!cfg.video && !cfg.audio) return null
+  const found = (bin: string) => new Promise<boolean>((resolve) => execFile(bin, ['-version'], (e) => resolve(!e)))
+  if ((await found('ffmpeg')) && (await found('ffprobe'))) return null
+  return 'ffmpeg and ffprobe were not found on PATH. Install ffmpeg (macOS: brew install ffmpeg, Debian/Ubuntu: sudo apt install ffmpeg), or pass --no-video --no-audio to build only the slides and the web page.'
+}
+
+async function buildStaged(file: string, cfg: Config, finalOut: string, r: Exclude<Compiled, { error: string }>, p: Progress): Promise<number> {
+  const log = logRouter(p), staging = cfg.out
+  const { doc, scenes, check, source, warnings } = r
   const trans = scenes.filter((s) => s.transition).length
   p.done(`${scenes.length} scenes${trans ? `, ${trans} certified transitions` : ''}, ${check.frames} frames verified, 0 overlaps, ${scenes[0]?.size?.w}x${scenes[0]?.size?.h}`)
 
   if (cfg.audio) {
-    const spec = cfg.voice ?? doc.meta.voice ?? defaultVoice(doc.meta.lang)
+    const chosen = cfg.voice ?? doc.meta.voice, audioDir = path.join(cfg.out, 'audio')
+    let spec = chosen ?? defaultVoice(doc.meta.lang)
     p.start('Narration', `${spec}, loading model`)
-    try { await narrate(scenes, path.join(cfg.out, 'audio'), engineFor(spec, log), log) }
-    catch (e) { p.fail(`narration failed (${spec}): ${(e as Error).message}`); return 1 }
+    try { await narrate(scenes, audioDir, engineFor(spec, log), log) }
+    catch (e) {
+      // Only the voice nobody asked for may be swapped; a voice from --voice, the config or the file is a decision.
+      const fallback = chosen ? undefined : fallbackVoice(spec, doc.meta.lang)
+      if (!fallback) { p.fail(`narration failed (${spec}): ${narrationHelp(spec, e)}`); return 1 }
+      p.warn(`${spec} is not available, falling back to ${fallback}. Reason: ${narrationHelp(spec, e, true)}`)
+      await rm(audioDir, { recursive: true, force: true })
+      const first = spec; spec = fallback
+      p.start('Narration', `${spec} (instead of ${first})`)
+      try { await narrate(scenes, audioDir, engineFor(spec, log), log) }
+      catch (e2) { p.fail(`narration failed (${spec}): ${narrationHelp(spec, e2)}`); return 1 }
+    }
     const cues = scenes.reduce((a, s) => a + (s.audio?.cues?.length ?? 0), 0)
     const re = checkAll(scenes, cfg.fps) // reveal times moved to speech cues; geometry did not, but prove it anyway
     if (re.violations.length) { p.fail(`verifier failed after sync (compiler bug): ${JSON.stringify(re.violations[0])}`); return 2 }
@@ -101,6 +129,22 @@ export async function check(file: string, cfg: Config): Promise<number> {
   })
   void totalDuration
   return 0
+}
+
+/** The system voice that can stand in when the default neural voice cannot load. English on macOS only: `say` reading Hindi with an English voice is worse than a clear error. */
+export function fallbackVoice(spec: string, lang?: string): string | undefined {
+  const english = (lang ?? 'en').toLowerCase().split('-')[0] === 'en'
+  return process.platform === 'darwin' && english && !spec.startsWith('say:') ? 'say:Samantha' : undefined
+}
+
+/** The engine's own message, plus what to do about the failures people actually hit. */
+function narrationHelp(spec: string, e: unknown, brief = false): string {
+  const full = e instanceof Error ? e.message : String(e), hints: string[] = []
+  // brief: the build is carrying on with another voice, so one line of cause is enough
+  const msg = brief ? full.trim().split('\n')[0] : full
+  if (/\b401\b|token has expired|RepositoryNotFound/i.test(full)) hints.push('Hugging Face refused the model download. The usual cause is a stale saved login: run `hf auth logout` (older installs: `huggingface-cli logout`) or unset HF_TOKEN, then build again.')
+  if (!brief && !spec.startsWith('say:')) hints.push('Other ways forward: --voice say:Samantha (macOS system voice), --no-audio, or `explain doctor` to check the voice setup.')
+  return [msg.trim(), ...hints.map((h) => `  hint: ${h}`)].join('\n')
 }
 
 /** Best available offline voice per language (Kokoro voices; see docs/TTS.md). */

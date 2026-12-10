@@ -23,71 +23,72 @@ const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 // Refreshed 2026-09-13 by A: ink-aware text boxes, Spanish example, then again for the default soft background,
 // icons on flow/grid, and the visual-tour example (image, charts, number). The golden run must resolve icons and
 // images the way the CLI does (setLayoutHost + IMAGES), see the regen snippet in docs/requests/a.md.
+// Refreshed 2026-12-10 (P, docs/requests/p.md): dithered soft background; sibling labels in flow and tree share one size.
 // Frame zero is deliberately blank (scene fade); also hash entrances and settled content in EVERY scene.
 const goldens: Record<string, { zero: string; visible: string }> = {
   "aspect/light-portrait.explain": {
-    "zero": "397bf26fa2941d8cb8dd525f1d11bb5c5e341c43c92062fdc82bdc2fd53e6db1",
-    "visible": "48a54ad7eed56a57dc9253845790facbd74f570c4c6ebd079c534a5173cd86ba"
+    "zero": "42367deca487d880f974e7c8fda9a6ca86507d4f65a95aef7260e1f6d4dad907",
+    "visible": "a1b930a49a27b648ce941566f5001fd2dc3dc9cb3206b84093c74b305a198df2"
   },
   "blocks-tour.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "273b1f1634c82f9b49ea095571c24cff8ac10d708ba920fc890d4d96c28b06eb"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "b4029459304df86896d8ced8529109cae25d41a00cd91091124905d2450404a3"
   },
   "como-funciona-https.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "97cde5333d663fc04c1127afc4d04610df8250a584a7a3c280ee2274fd728553"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "9b4e555114fff478fa88ca4ebf09219eede96156ba431e314e529e2fdb96f1dd"
   },
   "continuity.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "468bbe35004ddab97feee822401e539e71fdd0e71af6cd24efff673c81a3578f"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "3173f6b4c3a4bc519e70cecc715d585e0191a61edccdd63bf95abbf5fecd8107"
   },
   "dns-hindi.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "c291b70c06d479726bf99cf3de2ae6cc142a3c8848b9bb91264102d7558b5a13"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "e25534420e727f40e5d28db530df851fd0290f23f61c110cac2a30b8bc85ecaa"
   },
   "how-dns-works.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "2fe85a01fa939260953871d696a445955953a35cb163928f738dbc1def3102ac"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "c91a9a77cb052639239ad71dbf8cc13b71ab588f5648318906f658d8e5703717"
   },
   "how-https-works.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "1a8f7769802565683a0c4e2a4f0ed7046061592c1535d0d967660f83bbb0f353"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "b69fb8bd3a47fd6dad9618dc120ea04e5cd2aa7d282187fba9ebd20f4a6495b4"
   },
   "rest-vs-graphql.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "51a0beb819c909dda272147ada8f9f36438f58a74a4e5b1eadca2454ce484b93"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "cff5349afc03f53659f55a53206589d6b346c85cec0d14c57170b80da130d77c"
   },
   "showcase/design-pass.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "45fa96ff880fefb315a4f1dcdd263fc6d154ec7cc020d3c52d35a29c9001d259"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "c15c23cc1da2ed250342f1f13bb3e57353c6c5694f485519951debac3a487192"
   },
   "showcase/last-packet-trailer.explain": {
-    "zero": "df99d008271b1f0c985f31e9a89d46235c86c467f7f25f78bbbf755f576abe6b",
-    "visible": "26a9769edd301e647fc714d85ddef91d665b9f5c8e6e673f91f6d0ce3d20a723"
+    "zero": "7ae85c1e16be6ff80716fb66fa8877b81ae37baa2ef4e2abb65d63068dcb5a4b",
+    "visible": "49101a63cd6bc1d757a5ff9f6743b358dcc5e974bf8f02a784410b8b37da7e92"
   },
   "showcase/paani-ka-chakra.explain": {
-    "zero": "bad418caa9820b84a7c7554bb5a17794c5d56df4c680409190629e84ead4108a",
-    "visible": "274a7a5ec9950b08c6baa8def268465ebcb23473c7775b37bd1ddf037c4c0a03"
+    "zero": "5e475eb21467fc54b05a9ba1f2626b92a5df7f3add07ef47e97c2b31fa9878cb",
+    "visible": "1b5e7a6c04f24f48abb4b5c386808eddb9f2bac8c794fa1a39b3d88dc3f51212"
   },
   "showcase/quarterly-update.explain": {
-    "zero": "38cf0e581c44d17bccc3e502bba3507b52246f3379812c6b8a04c7dc48cfd096",
-    "visible": "b051297a2991bfcca6a81540a06bede582e15a2d4e8b11e8e0cc96527b830cff"
+    "zero": "a7a638432d4e6d643f9b2546b3559d4edf25b7d970e0902beb8547631a46673a",
+    "visible": "b4a940ac7a7901ab8b2204adb8d0e9da042adb50ce6a81c199c3bf25b74b547e"
   },
   "showcase/the-last-packet.explain": {
-    "zero": "a3286df893e6f0f61eb580ba0868f7a7e4892341d40f17223e49c9adcbc2f3ce",
-    "visible": "495bb85520d4859c676f45df5f9d6154165fd6e575221ff21dd957f7be042513"
+    "zero": "5bc6f90689d22130a588e3954b8959118ae0a41bdbc5ef3fc3524a6ab6cca5e5",
+    "visible": "61e9be63e0f46db2b921249be9c5fb64a4641068415527a21948549d3c81063e"
   },
   "stress.explain": {
-    "zero": "3ef10617edfe100c3ea87c45a193a02fb17e3e7a0cb4eb42f76e10ec4c268331",
-    "visible": "9617b4c6b6170077ed2a42028af1bfde85e4faed1915294f8c50f8518c51d028"
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "58974ff0cbed9c2d4ac5c48b20d9671e5e017fa117fc90e3f95bafc2d71fbdf3"
   },
   "structures.explain": {
-    "zero": "d4c80561156fa1e7015887b9f9fed9610dd88d0b7ba949e39af9b90137adbf12",
-    "visible": "26d00f0845ada7174105abf4cc4591fb2d6db7ed8dc2a69799d16577b8653928"
+    "zero": "f82291cd0428190c31a0254215dfecc1b4997083e02c1825db491023c33ab84f",
+    "visible": "faba2ee41fedb28cfa5dd4e669665592cee6959ba0e5fb1db8af97cf5c4d3b8c"
   },
   "visual-tour.explain": {
-    "zero": "d2ed9123a3527ffbceb0dfa14edf07c1c82df04842950950cd3224b30221a059",
-    "visible": "dfd43935c2d1be6db130ef1dede9807bc8d1bc804082094139c8fad551c14e8f"
+    "zero": "59b7df8e706a93c759a75224d0e3d20491203c11b0c935039d32b1039a87677a",
+    "visible": "c27f934ef1c47aaaa916e2d4d8fcc24b5077524f9a28f0381d077b81fea99797"
   }
 }
 

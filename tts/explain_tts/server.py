@@ -1,6 +1,7 @@
 """JSON-lines server: one request object per stdin line, one response object per stdout line.
 
-Everything the models print is redirected to stderr so stdout stays a clean protocol channel.
+Replies go to a private copy of the original stdout. File descriptor 1 itself is pointed at stderr, so text that
+Python code prints and bytes that native libraries write straight to fd 1 both stay out of the protocol channel.
 """
 from __future__ import annotations
 
@@ -36,8 +37,10 @@ def handle(req: dict) -> dict:
 
 
 def main() -> int:
-    real_stdout = sys.stdout
-    sys.stdout = sys.stderr  # library chatter goes to stderr
+    sys.stdout.flush()
+    real_stdout = os.fdopen(os.dup(1), "w", encoding="utf-8")  # the protocol channel, out of reach of other writers
+    os.dup2(2, 1)  # native code (espeak-ng, torch) writes to fd 1 without going through sys.stdout
+    sys.stdout = sys.stderr
     for line in sys.stdin:
         line = line.strip()
         if not line:

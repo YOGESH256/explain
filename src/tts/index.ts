@@ -38,7 +38,8 @@ export { Sidecar, sharedSidecar, closeSharedSidecar } from './sidecar.js'
 /** macOS built-in TTS. Offline, zero install, English only in practice. */
 export const macSayEngine = (voice: string): TtsEngine => ({
   name: `say:${voice}`, ext: 'aiff',
-  async synth(text, out) { await run('say', ['-v', voice, '-o', out, text]) },
+  // `--` ends option parsing: narration such as "-10 degrees" or "-f/etc/hosts" is text to speak, never a flag.
+  async synth(text, out) { await run('say', ['-v', voice, '-o', out, '--', text]) },
 })
 
 /** Kokoro-82M through the Python sidecar. Voice id's first letter is the language (a, b, h, ...). */

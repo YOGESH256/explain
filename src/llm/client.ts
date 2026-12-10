@@ -23,6 +23,10 @@ export async function fetchWithRetry(fetchFn: typeof fetch, url: string, init: R
   throw lastErr
 }
 
+/** One line a person can act on when the provider refuses the key; the raw response body adds nothing. */
+const keyRejected = (provider: string, status: number, envName: string, where: string) =>
+  `${provider} rejected the API key (HTTP ${status}). Check ${envName} in .env; create or renew a key at ${where}`
+
 /** Google Gemini via the REST API. Key from GEMINI_API_KEY or GOOGLE_API_KEY. No SDK. */
 export function geminiClient(apiKey: string, model = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash', fetchFn: typeof fetch = fetch): LlmClient {
   return {
@@ -35,6 +39,7 @@ export function geminiClient(apiKey: string, model = process.env.GEMINI_MODEL ??
         generationConfig: { temperature: opts.temperature ?? 0.6, responseMimeType: opts.json ? 'application/json' : 'text/plain' },
       }
       const res = await fetchWithRetry(fetchFn, url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(body) })
+      if (res.status === 401 || res.status === 403 || (res.status === 400 && /API key not valid/i.test(await res.clone().text()))) throw new Error(keyRejected('gemini', res.status, 'GEMINI_API_KEY', 'aistudio.google.com/apikey'))
       if (!res.ok) throw new Error(`gemini ${model}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`)
       const data: any = await res.json()
       const text = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? ''
@@ -57,6 +62,7 @@ export function openRouterClient(apiKey: string, model = process.env.OPENROUTER_
       const res = await fetchWithRetry(fetchFn, 'https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}`, 'HTTP-Referer': 'https://github.com/explain', 'X-Title': 'explain' }, body: JSON.stringify(body),
       })
+      if (res.status === 401 || res.status === 403) throw new Error(keyRejected('openrouter', res.status, 'OPENROUTER_API_KEY', 'openrouter.ai/keys'))
       if (!res.ok) throw new Error(`openrouter ${model}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`)
       const data: any = await res.json()
       if (data.error) throw new Error(`openrouter ${model}: ${data.error.message ?? JSON.stringify(data.error)}`)

@@ -5,13 +5,14 @@ import path from 'node:path'
 import { Canvas, loadImage } from 'skia-canvas'
 import { drawFrame, dimensions } from './frame.js'
 import { runProcess } from './process.js'
+import { BT709 } from '../../targets/video.js'
 import type { CinemaProject } from './types.js'
 
 /** Stills become real H.264 frames locally. Scene images are supplied by the asset store. */
 export async function renderCinema(project: CinemaProject, images: string[], directory: string, progress: (message: string) => void) {
   const { w, h } = dimensions(project.aspect), fps = 24, canvas = new Canvas(w, h), ctx = canvas.getContext('2d')
   const intermediate = path.join(directory, 'picture.mp4'), output = path.join(directory, 'film.mp4')
-  const ffmpeg = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', intermediate], { stdio: ['pipe', 'ignore', 'pipe'] })
+  const ffmpeg = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...BT709, '-movflags', '+faststart', intermediate], { stdio: ['pipe', 'ignore', 'pipe'] })
   let diagnostics = '', processError: Error | undefined, failed = false
   const timer = setTimeout(() => { failed = true; processError = new Error('Film rendering timed out.'); ffmpeg.kill('SIGKILL') }, 600_000)
   ffmpeg.stderr.on('data', (chunk: Buffer) => { diagnostics = (diagnostics + chunk.toString()).slice(-3000) })

@@ -42,6 +42,23 @@ async function fastPng(raw: Buffer, width: number, height: number) {
   ])
 }
 
+/**
+ * RGB frames become BT.709 limited-range YUV and the stream says so. Untagged HD video is converted with the BT.601
+ * matrix by ffmpeg and then decoded as BT.709 by players, which shifts every colour.
+ */
+// setparams stamps the frames themselves: recent ffmpeg takes primaries and transfer from the filter output and ignores
+// the encoder-level options when the frames say "unknown"; the options stay for older builds.
+export const BT709 = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv',
+  '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
+/**
+ * x264 settings. `ultrafast` turns adaptive quantisation off, which flattens a dark gradient into blocky rings.
+ * `superfast` with aq-mode 3 (extra bits for dark, smooth areas, which is where the backgrounds live) kept the
+ * dithered gradient best of the presets tried. Measured on how-https-works (4035 frames): 45 s against 33 s for
+ * `ultrafast` without dither, 15.7 MB against 13.9 MB. `veryfast` is as quick and halves the file, with fainter
+ * but visible rings when the levels are stretched.
+ */
+const X264 = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'superfast', '-crf', '18', '-x264-params', 'aq-mode=3']
+
 export interface Report {
   frames: number; seconds: number; violations: { scene: number; t: number; msgs: string[] }[]
   width: number; height: number; elapsedSeconds: number; rasterizedFrames: number
@@ -107,9 +124,10 @@ export async function renderVideo(
     throw new Error('video scenes must share one positive even frame size')
   const { w: width, h: height } = videoSize(scenes[0], preview)
   const workers = Array.from({ length: concurrency }, () => createVideoFrameRenderer(preview, 'png'))
-  // Lossless PNG transport avoids copying ~8 MB through the pipe for every 1080p frame.
+  // Lossless PNG transport. Most frames of a real video are repeats of a cached buffer, and a PNG repeat is a few
+  // hundred KB where raw RGBA is 8 MB every time (measured: raw made the same build take 73 s instead of 45 s).
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-vcodec', 'png', '-r', String(fps), '-i', '-',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '18', '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'] })
+    ...X264, ...BT709, '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'] })
   let stderr = ''
   ff.stderr.on('data', (d: Buffer) => {
     stderr = (stderr + d.toString().split('\n').filter(l => !/Truncating packet/.test(l)).join('\n')).slice(-8000)
@@ -246,18 +264,16 @@ export async function muxAudio(scenes: ResolvedScene[], silent: string, out: str
     '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out])
 }
 
-/** One transition frame as PNG, rasterized like scene frames (CPU, same size rules). */
-async function transitionFrame(plan: MotionPath, t: number, preview: boolean, scene: ResolvedScene): Promise<Buffer> {
+/** One transition frame as PNG, rasterized like scene frames (CPU, the same output size as every scene frame). */
+export async function transitionFrame(plan: MotionPath, t: number, preview: boolean, scene: ResolvedScene): Promise<Buffer> {
   const { w, h } = scene.size ?? { w: W, h: H }
   const world = new Canvas(w, h); world.gpu = false
   const ctx = world.getContext('2d')
   drawMotion(ctx, { ...plan, paint: { theme: scene.theme, background: scene.background, palette: scene.palette } }, t)
   let out = world
   if (preview) {
-    const pw = w >= h ? 1280 : Math.round(720 * w / h), ph = w >= h ? Math.round(1280 * h / w) : 1280
-    const small = new Canvas(pw & ~1, ph & ~1); small.gpu = false
+    const size = videoSize(scene, true), small = new Canvas(size.w, size.h); small.gpu = false
     small.getContext('2d').drawCanvas(world, 0, 0, small.width, small.height); out = small
   }
-  const raw = await out.toBuffer('raw')
-  return fastPng(raw, out.width, out.height)
+  return fastPng(await out.toBuffer('raw'), out.width, out.height)
 }

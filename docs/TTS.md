@@ -28,7 +28,9 @@ One JSON object per line. Requests:
 ```
 
 Responses: `{"id":2,"ok":true,"file":"/abs/01.wav","dur":3.21,"sr":24000}` or `{"id":2,"ok":false,"error":"..."}`.
-Anything the models print goes to stderr; stdout carries only responses.
+Anything the models print goes to stderr; stdout carries only responses. This holds for native libraries too: the
+server keeps a private copy of the protocol pipe and points file descriptor 1 at stderr. A request that misses its
+deadline (`EXPLAIN_TTS_TIMEOUT_MS`, default 600 s) ends the sidecar; the next request starts a fresh one.
 
 ## Voice specs
 

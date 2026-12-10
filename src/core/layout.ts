@@ -122,6 +122,8 @@ class Ctx {
   /** line height multiplier of a text (for centring badges on its first line) */
   lh(t: TextV) { return t.spec.lineHeight ?? LINE_HEIGHT }
   tieFs(ts: TextV[]) { for (let i = 1; i < ts.length; i++) this.eq([ts[i].fs], [ts[0].fs], TIE) }
+  /** Sibling labels share one size, REQUIRED: one long label shrinks the whole row with it and can never be traded against box heights. */
+  sameFs(ts: TextV[]) { for (let i = 1; i < ts.length; i++) this.eq([ts[i].fs], [ts[0].fs]) }
 
   solve() { this.s.updateVariables() }
   out(b: BoxV): Box { return { x: b.x.value(), y: b.y.value(), w: b.w.value(), h: b.h.value() } }
@@ -220,7 +222,7 @@ function flowCore(c: Ctx, s: FlowScene) {
     const name = ICONS && iconFor(n), src = name ? ICONS!(name, T.accent) : undefined
     return { box: c.box(`node${i}`), label, icon: src ? { src, box: c.icon(`icon${i}`, label.fs, 1.4) } : undefined }
   })
-  c.tieFs(nodes.map((n) => n.label))
+  c.sameFs(nodes.map((n) => n.label))
   let titleT: TextV | undefined
   if (s.title) { titleT = c.text({ id: 'ftitle', text: s.title, role: 'title', wrapW: G.CW, align: ED() ? 'left' : 'center' }); c.inside(titleT); if (ED()) c.eq([titleT.x], [M], POS); else c.centerX(titleT, [G.W / 2]); c.eq([titleT.y], [M], POS) }
   nodes.forEach((n, i) => {
@@ -228,9 +230,13 @@ function flowCore(c: Ctx, s: FlowScene) {
     if (n.icon) {
       // icon above label, both centred; node grows to hold the column
       c.ge([n.box.w], [n.label.w, 2 * padX]); c.ge([n.box.w], [n.icon.box.w, 2 * padX]); c.eq([n.box.w], [n.label.w, 2 * padX], POS)
-      c.eq([n.box.h], [n.icon.box.h, n.label.h, 2 * padY + 10])
+      // The node is at least as tall as its column and no taller than it needs (soft). An exact height here, tied to
+      // equal node heights, made the solver resize fonts to even the boxes out: one label at 22 px, its siblings at 63.
+      c.ge([n.box.h], [n.icon.box.h, n.label.h, 2 * padY + 10]); c.eq([n.box.h], [n.icon.box.h, n.label.h, 2 * padY + 10], POS)
       c.sameCenterX(n.label, n.box, REQ); c.sameCenterX(n.icon.box, n.box, REQ)
-      c.eq([n.icon.box.y], [n.box.y, padY]); c.below(n.icon.box, n.label, 10)
+      // the icon + label column sits in the vertical middle of the node, label directly under the icon
+      c.eq([n.label.y], [n.icon.box.y, n.icon.box.h, 10])
+      c.eq([n.icon.box.y, [0.5, n.icon.box.h], [0.5, n.label.h], 5], [n.box.y, [0.5, n.box.h]])
     } else {
       c.eq([n.box.w], [n.label.w, 2 * padX]); c.ge([n.box.h], [n.label.h, 2 * padY]); c.eq([n.box.h], [n.label.h, 2 * padY], POS)
       c.sameCenterX(n.label, n.box, REQ); c.sameCenterY(n.label, n.box, REQ)
@@ -272,9 +278,10 @@ function flow(s: FlowScene, m: Measurer): ResolvedScene {
 }
 
 function zoom(s: Extract<Scene, { kind: 'zoom' }>, prev: FlowScene | undefined, m: Measurer): ResolvedScene {
-  if (!prev) throw new Error(`line ${s.line}: "zoom" must follow a "flow" block`)
-  const idx = prev.nodes.findIndex((n) => n.toLowerCase() === s.target.toLowerCase())
-  if (idx < 0) throw new Error(`line ${s.line}: zoom target "${s.target}" is not a node of the previous flow (${prev.nodes.join(', ')})`)
+  if (!prev) throw new LayoutError(`line ${s.line}: "zoom" must follow a "flow" block`)
+  const name = (l: string) => stripIcon(l.trim()).trim().toLowerCase()
+  const idx = prev.nodes.findIndex((n) => name(n) === name(s.target))
+  if (idx < 0) throw new LayoutError(`line ${s.line}: zoom target "${s.target}" is not a node of the previous flow (${prev.nodes.map(stripIcon).join(', ')})`)
   const c = new Ctx(m)
   const core = flowCore(c, prev)
   const elems: Elem[] = core.elems.map((e) => ({ ...e, enter: -1 }))
@@ -373,8 +380,11 @@ function timeline(s: Extract<Scene, { kind: 'timeline' }>, m: Measurer): Resolve
   const c = new Ctx(m), n = s.events.length, AXIS_Y = G.H * 0.56, GAP = 28
   let titleT: TextV | undefined
   if (s.title) { titleT = c.text({ id: 'ttitle', text: s.title, role: 'title', wrapW: G.CW, align: ED() ? 'left' : 'center' }); c.inside(titleT); if (ED()) c.eq([titleT.x], [M], POS); else c.centerX(titleT, [G.W / 2]); c.eq([titleT.y], [M], POS) }
-  const nums = s.events.map((e) => parseFloat(e.when))
-  const numeric = nums.every((v) => Number.isFinite(v)) && new Set(nums).size === n
+  // Placed to scale only when every `when` is a plain quantity in one unit and they rise: years, "50 ms", "3 km".
+  // "27 Jun" then "8 Jul" are dates, not quantities, and are spaced evenly.
+  const parts = s.events.map((e) => /^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*(.*)$/.exec(e.when.trim()))
+  const nums = parts.map((p) => (p ? parseFloat(p[1].replace(/,/g, '')) : NaN))
+  const numeric = parts.every((p, i) => p && p[2] === parts[0]![2] && Number.isFinite(nums[i]) && (i === 0 || nums[i] > nums[i - 1]))
   const lo = Math.min(...nums), hi = Math.max(...nums)
   const slotW = (G.CW - GAP * (n - 1)) / n
   const evs = s.events.map((e, i) => {
@@ -654,7 +664,9 @@ function chart(s: S<'chart'>, m: Measurer): ResolvedScene {
   const values = s.data.map((d, i) => c.text({ id: `val${i}`, text: fmt(d.value), role: 'label', pref: 26, min: 15, color: T.muted }))
   c.tieFs(labels); c.tieFs(values)
   const cols = s.data.map((_, i) => ({ x: c.v(`cx${i}`) }))
-  cols.forEach((col, i) => { c.eq([col.x], [M + slotW / 2 + i * (slotW + gap)]); c.centerX(labels[i], [col.x], TIE); c.centerX(values[i], [col.x], TIE); c.inside(labels[i]); c.inside(values[i]) })
+  // A value label is centred on its column and no wider than it (both required), so it can never reach a neighbouring
+  // bar, point or label. Values that cannot fit at the minimum size are a LayoutError, not an overlap.
+  cols.forEach((col, i) => { c.eq([col.x], [M + slotW / 2 + i * (slotW + gap)]); c.centerX(labels[i], [col.x], TIE); c.le([values[i].w], [slotW]); c.centerX(values[i], [col.x], REQ); c.inside(labels[i]); c.inside(values[i]) })
   for (let i = 1; i < n; i++) c.rightOf(labels[i - 1], labels[i], 8)
   const plot = c.box('plot'); c.inside(plot); c.eq([plot.x], [M]); c.eq([plot.w], [G.CW])
   c.ge([plot.h], [220]); c.eq([plot.h], [G.H * 0.5], PREF)
@@ -732,19 +744,22 @@ function tree(s: S<'tree'>, m: Measurer): ResolvedScene {
   const nodes = s.nodes.map((n, i) => ({ ...n, box: c.box(`tnode${i}`), label: c.text({ id: `tlabel${i}`, text: n.label, role: 'strong', pref: 36, min: 18, wrapW: G.CW / 4 }), parent: -1, children: [] as number[] }))
   const stack: number[] = []
   nodes.forEach((n, i) => { while (stack.length > n.depth) stack.pop(); if (stack.length) { n.parent = stack[stack.length - 1]; nodes[n.parent].children.push(i) } stack.push(i) })
-  c.tieFs(nodes.map((n) => n.label))
+  c.sameFs(nodes.map((n) => n.label))
   const depth = Math.max(...nodes.map((n) => n.depth))
   const levels: number[][] = Array.from({ length: depth + 1 }, () => [])
   nodes.forEach((n, i) => levels[n.depth].push(i))
   nodes.forEach((n) => {
-    c.inside(n.box); c.eq([n.box.w], [n.label.w, 2 * padX]); c.eq([n.box.h], [n.label.h, 2 * padY])
+    // at least as tall as the label (required), no taller than needed (soft): see the note in flowCore
+    c.inside(n.box); c.eq([n.box.w], [n.label.w, 2 * padX]); c.ge([n.box.h], [n.label.h, 2 * padY]); c.eq([n.box.h], [n.label.h, 2 * padY], POS)
     c.sameCenterX(n.label, n.box, REQ); c.sameCenterY(n.label, n.box, REQ)
   })
   // levels stack top-down; siblings left-to-right in document order; parent centred over its children
   levels.forEach((lv, d) => {
     lv.forEach((i, k) => { if (k) c.rightOf(nodes[lv[k - 1]].box, nodes[i].box, HGAP, HINT); if (d) { c.eq([nodes[i].box.y], [nodes[lv[0]].box.y], TIE) } })
-    if (d) { const above = nodes[levels[d - 1][0]].box; for (const i of lv) c.below(above, nodes[i].box, VGAP) }
-    for (const i of lv) for (const j of levels[d - 1] ?? []) { c.eq([nodes[i].box.h], [nodes[j].box.h], TIE) }
+    // a level clears EVERY node of the level above (node heights may differ now), and hugs the first one
+    if (d) { const above = nodes[levels[d - 1][0]].box; for (const i of lv) { c.below(above, nodes[i].box, VGAP); for (const j of levels[d - 1].slice(1)) c.ge([nodes[i].box.y], [nodes[j].box.y, nodes[j].box.h, VGAP]) } }
+    // nodes of one level share a height; levels differ, so one wrapped label does not stretch the whole tree
+    lv.forEach((i, k) => { if (k) c.eq([nodes[i].box.h], [nodes[lv[0]].box.h], TIE) })
   })
   nodes.forEach((n) => { if (n.children.length) { const f = nodes[n.children[0]].box, l = nodes[n.children[n.children.length - 1]].box; c.eq([n.box.x, [0.5, n.box.w]], [[0.5, f.x], [0.5, l.x], [0.5, l.w]], POS) } })
   // level order must not cross: a node's children stay to the right of the previous sibling subtree (handled by document order within a level)
@@ -870,7 +885,7 @@ export class LayoutError extends Error {}
 const HINTS: Record<Scene['kind'], string> = {
   title: 'shorten the title or subtitle', compare: 'use fewer rows or shorter cells', flow: 'use fewer nodes or shorter labels (max ~4 nodes with long names)',
   zoom: 'shorten the note', callout: 'shorten the text', list: 'use fewer or shorter items', equation: 'shorten the expression', timeline: 'use fewer events or shorter labels',
-  beat: 'use a shorter phrase', slate: 'shorten the slate', reveal: 'shorten the text', dialogue: 'use fewer or shorter lines', tree: 'use fewer nodes per level or shorter labels', cells: 'use fewer or shorter cells', image: 'use a smaller caption', chart: 'use fewer or shorter labels', number: 'use a shorter label',
+  beat: 'use a shorter phrase', slate: 'shorten the slate', reveal: 'shorten the text', dialogue: 'use fewer or shorter lines', tree: 'use fewer nodes per level or shorter labels', cells: 'use fewer or shorter cells', image: 'use a smaller caption', chart: 'use fewer bars, shorter labels, smaller values or a shorter unit', number: 'use a shorter label',
   steps: 'use fewer or shorter steps', grid: 'use fewer cards or shorter text', code: 'use fewer or shorter lines (split into two code blocks)', table: 'use fewer columns or rows, or shorter cells', quote: 'shorten the quote',
 }
 

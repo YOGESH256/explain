@@ -176,12 +176,57 @@ function paintFilm(ctx: CanvasRenderingContext2D, w: number, h: number) {
     const n = 96, img = ctx.createImageData(n, n)
     let seed = 1234567
     for (let i = 0; i < img.data.length; i += 4) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; const v = 128 + ((seed >> 8) % 41) - 20; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
-    // draw the tile once onto an offscreen canvas-like surface via the same context type
-    const tile = (ctx.canvas as any).constructor ? new ((ctx.canvas as any).constructor)(n, n) : undefined
+    const tile = surface(ctx, n, n)
     if (tile) { const tctx = tile.getContext('2d'); tctx.putImageData(img, 0, 0); pat = ctx.createPattern(tile, 'repeat') }
     if (pat) GRAIN.set(ctx, pat)
   }
   if (pat) { ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = 0.16; ctx.fillStyle = pat; ctx.fillRect(0, 0, w, h); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1 }
+}
+
+/** An offscreen surface of the target's kind. Browser canvases cannot be built with `new`; skia canvases can. */
+function surface(ctx: CanvasRenderingContext2D, w: number, h: number): any {
+  const g = globalThis as any
+  if (typeof g.OffscreenCanvas === 'function') return new g.OffscreenCanvas(w, h)
+  if (g.document?.createElement) { const c = g.document.createElement('canvas'); c.width = w; c.height = h; return c }
+  const C = (ctx.canvas as any)?.constructor
+  return C ? new C(w, h) : undefined
+}
+
+const rgbOf = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : undefined)
+/** Dithered backdrops by size and colours; a handful at most (one per palette in use). */
+const BACKDROPS = new Map<string, unknown>()
+/** 4x4 Bayer thresholds in (0, 1): the classic ordered-dither matrix. */
+const BAYER = (() => {
+  let m = [[0]]
+  for (let k = 0; k < 2; k++) { const n = m.length, next = Array.from({ length: 2 * n }, () => new Array<number>(2 * n)); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = 4 * m[y][x]; next[y][x] = v; next[y][x + n] = v + 2; next[y + n][x] = v + 3; next[y + n][x + n] = v + 1 } m = next }
+  return m.map((row) => row.map((v) => (v + 0.5) / 16))
+})()
+/**
+ * The soft radial gradient as a bitmap, dithered. Two background colours are about a dozen 8-bit levels apart, so a
+ * plain canvas gradient paints visible rings over a hundred pixels wide. Here every pixel is computed in floating
+ * point and rounded against an ordered-dither threshold: the local average follows the true gradient and no ring
+ * edge survives. Ordered (not random) dither is deterministic and, being periodic, keeps PNG and PDF output small.
+ */
+function softBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, inner: string, outer: string): unknown {
+  const key = `${w}x${h}|${inner}|${outer}`
+  if (BACKDROPS.has(key)) return BACKDROPS.get(key)
+  let tile: unknown
+  const a = rgbOf(inner), b = rgbOf(outer), s = a && b ? surface(ctx, w, h) : undefined
+  if (a && b && s) {
+    const img = ctx.createImageData(w, h), d = img.data, cx = w * 0.5, cy = h * 0.35, rad = Math.max(w, h) * 0.75
+    for (let y = 0, i = 0; y < h; y++) {
+      const dy2 = (y + 0.5 - cy) ** 2, row = BAYER[y & 3]
+      for (let x = 0; x < w; x++, i += 4) {
+        // Uint8ClampedArray rounds to nearest, so floor(v + threshold) is written as (v + threshold - 0.5)
+        const u = Math.min(1, Math.sqrt((x + 0.5 - cx) ** 2 + dy2) / rad), n = row[x & 3] - 0.5
+        d[i] = a[0] + (b[0] - a[0]) * u + n; d[i + 1] = a[1] + (b[1] - a[1]) * u + n; d[i + 2] = a[2] + (b[2] - a[2]) * u + n; d[i + 3] = 255
+      }
+    }
+    s.getContext('2d').putImageData(img, 0, 0); tile = s
+  }
+  if (BACKDROPS.size >= 6) BACKDROPS.delete(BACKDROPS.keys().next().value!)
+  BACKDROPS.set(key, tile)
+  return tile
 }
 
 /** Theme background: flat, soft radial gradient, faint grid or dots. Paint only, never geometry. */
@@ -190,9 +235,13 @@ export function paintBackground(ctx: CanvasRenderingContext2D, s: Pick<ResolvedS
   ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, w, h)
   const kind = s.background ?? 'plain'
   if (kind === 'plain') return
-  const g = ctx.createRadialGradient(w * 0.5, h * 0.35, 0, w * 0.5, h * 0.35, Math.max(w, h) * 0.75)
-  g.addColorStop(0, theme.bg2); g.addColorStop(1, theme.bg)
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+  const backdrop = softBackdrop(ctx, w, h, theme.bg2, theme.bg)
+  if (backdrop) ctx.drawImage(backdrop as any, 0, 0)
+  else { // colours that are not #rrggbb, or no offscreen surface: the plain (undithered) gradient
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.35, 0, w * 0.5, h * 0.35, Math.max(w, h) * 0.75)
+    g.addColorStop(0, theme.bg2); g.addColorStop(1, theme.bg)
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+  }
   if (kind === 'soft') return
   ctx.strokeStyle = theme.cardStroke; ctx.fillStyle = theme.cardStroke; ctx.globalAlpha = 0.45
   const step = 80
