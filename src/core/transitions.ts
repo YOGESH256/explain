@@ -1,4 +1,4 @@
-// Plans certified transitions between consecutive scenes. Identity rule (decided in docs/requests/a.md):
+// Plans certified transitions between consecutive scenes. Identity rule (decided in docs/process/requests/a.md):
 // the same text on a flow node, grid card, step or list item in consecutive scenes means the same element.
 // Pure: no Node imports (the web player can re-plan after a live re-solve).
 import type { ResolvedScene, Elem, SceneTransition, DocMeta } from './types.js'

@@ -19,7 +19,7 @@ numbers; anything else is a syntax error on that line.
 | `sfx` | `on` (default), `off` | whoosh on pans, hit on beats |
 | `voices` | `Ana=kokoro:af_heart, Ben=kokoro:am_michael` | voice per speaker for `dialogue` |
 | `aspect` | `16:9` (default), `9:16`, `1:1`, `2.39:1` | frame size 1920x1080, 1080x1920, 1080x1080, 1920x804 (widescreen) |
-| `lang` | BCP-47 tag, e.g. `hi` | narration language and font choice (workstream E) |
+| `lang` | BCP-47 tag, e.g. `hi` | narration language and font choice |
 | `voice` | engine voice id, e.g. `say:Samantha` | default narration voice |
 | `font` | font family | overrides the sans font |
 | `background` | `soft` (default), `plain`, `grid`, `dots` | page background |

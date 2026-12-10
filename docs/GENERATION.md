@@ -1,4 +1,4 @@
-# Generating a .explain file from a topic (workstream F)
+# Generating a .explain file from a topic
 
 ```
 # .env (loaded by the CLI) or the shell. OpenRouter wins when both are set.

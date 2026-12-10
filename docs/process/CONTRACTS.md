@@ -1,7 +1,7 @@
 # Contracts (frozen; additive changes only)
 
 Every workstream talks to the others only through these. Change one only by editing this file first and
-announcing it in PLAN.md "Contract changes".
+announcing it in docs/process/PLAN.md "Contract changes".
 
 ## 1. DSL AST — `src/core/types.ts: Scene`
 Output of `parse()`. One object per block. Adding a block kind = add a union member + parser case + layout

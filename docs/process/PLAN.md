@@ -25,7 +25,7 @@ bench/        (H)
 
 ## How to hand a workstream to a terminal
 Paste this, replacing X:
-> You are working in ~/video-project on workstream X of PLAN.md. Read CLAUDE.md, PLAN.md and docs/CONTRACTS.md
+> You are working in ~/video-project on workstream X of docs/process/PLAN.md. Read CLAUDE.md, docs/process/PLAN.md and docs/process/CONTRACTS.md
 > first. Only edit files your workstream owns. Do not use git. When done, run `npm run check`, then report:
 > what changed, how you verified it, and any contract change requests.
 
@@ -133,7 +133,7 @@ Acceptance: watch mode round-trips a save in < 2 s. (measured 1.2 s on how-dns-w
 
 # Phase 2 (2026-09-13): quality, hardening, distribution
 
-Three inputs merged: the quality list (sync, continuity, richer visuals), the repo review (`repo-improvements.txt`),
+Three inputs merged: the quality list (sync, continuity, richer visuals), the repo review (`docs/process/repo-improvements.txt`),
 and the OpenMontage read (agent-first distribution, style playbooks; AGPL, so ideas only, never code).
 
 ## Done today (terminal 1)

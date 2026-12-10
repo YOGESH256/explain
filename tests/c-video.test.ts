@@ -22,8 +22,8 @@ const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 // Raw RGBA goldens: Skia 3.0.8 CPU, the project's macOS system fonts.
 // Refreshed 2026-09-13 by A: ink-aware text boxes, Spanish example, then again for the default soft background,
 // icons on flow/grid, and the visual-tour example (image, charts, number). The golden run must resolve icons and
-// images the way the CLI does (setLayoutHost + IMAGES), see the regen snippet in docs/requests/a.md.
-// Refreshed 2026-12-10 (P, docs/requests/p.md): dithered soft background; sibling labels in flow and tree share one size. 2026-12-11: three showcase scripts added (upi-payments, explain-intro, monsoon-hindi). The length estimate now counts cues, so the settled frame of scenes with camera drift (design-pass, last-packet-trailer, upi-payments) is sampled at a different drift position.
+// images the way the CLI does (setLayoutHost + IMAGES), see the regen snippet in docs/process/requests/a.md.
+// Refreshed 2026-12-10 (P, docs/process/requests/p.md): dithered soft background; sibling labels in flow and tree share one size. 2026-12-11: three showcase scripts added (upi-payments, explain-intro, monsoon-hindi). The length estimate now counts cues, so the settled frame of scenes with camera drift (design-pass, last-packet-trailer, upi-payments) is sampled at a different drift position.
 // Frame zero is deliberately blank (scene fade); also hash entrances and settled content in EVERY scene.
 const goldens: Record<string, { zero: string; visible: string }> = {
   "aspect/light-portrait.explain": {

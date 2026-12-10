@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://explain.dev/schema/document.json",
   "title": "explain document",
-  "description": "AST of a .explain file: header metadata plus one scene per block. Used by the local LLM generator (workstream F) for constrained decoding.",
+  "description": "AST of a .explain file: header metadata plus one scene per block. Used by the local LLM generator for constrained decoding.",
   "type": "object",
   "required": [
     "meta",

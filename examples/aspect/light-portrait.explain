@@ -1,5 +1,5 @@
 # Header lines come before the first block. Portrait, light theme.
-# Lives in a subfolder until targets read scene.size (see docs/requests/a.md).
+# Lives in a subfolder so the landscape-only example tests skip it.
 theme: light
 aspect: 9:16
 

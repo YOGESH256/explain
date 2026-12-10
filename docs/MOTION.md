@@ -23,8 +23,8 @@ its starting point without clipping. Clipping is an analytic self-reveal mask.
 Text is NOT cropped to hide inaccurate measurement. Its envelope proof is about the
 resolved text box; extending that proof to every glyph pixel requires the measurer
 to include real ink bounds. E reports that Kohinoor Devanagari descenders can exceed
-the current line-height box by about 0.1 em (`docs/requests/e.md`). That producer
-obligation is recorded for A/E in `docs/requests/b.md`. The box oracle cannot certify
+the current line-height box by about 0.1 em (`docs/process/requests/e.md`). That producer
+obligation is recorded for A/E in `docs/process/requests/b.md`. The box oracle cannot certify
 unrepresented glyph extents, and a passing box report must not be described as a
 proof of complete raster text containment.
 
@@ -161,10 +161,10 @@ verify the morph at 60 fps and can render a standalone HTML canvas demo and JSON
 reports to a requested temporary directory. A DSL identity syntax, serialized
 transition attachment, target timeline scheduling, intermediate solver keyframes,
 and production opt-in policy for invisible relocation need agreement with A/D/I.
-Requests are recorded in `docs/requests/b.md`; frozen contracts remain untouched.
+Requests are recorded in `docs/process/requests/b.md`; frozen contracts remain untouched.
 Slide-in lanes, wipe, and counters are not implemented by this prototype.
 
-## Integration into authoring (workstream J, 2026-09-14)
+## Integration into authoring
 
 `src/core/transitions.ts` turns the prototype into a normal feature:
 

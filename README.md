@@ -145,6 +145,7 @@ A separate **Cinema** workspace turns still photos into a short film with camera
 | `skills/explain-video/` | the agent skill |
 | `tests/` | compiler, layout, golden frames, HTTP, browser and narration tests |
 | `docs/` | [how it works](docs/HOW-IT-WORKS.md), [format](docs/DSL.md), [CLI](docs/CLI.md), [motion safety argument](docs/MOTION.md), [narration](docs/TTS.md) |
+| `docs/process/` | how the work was organised: plan, contracts between workstreams, review notes |
 
 ## Status and limits
 
@@ -164,8 +165,9 @@ OmniManim, SGA, TheoremExplainAgent, HyperFrames). Where they deal with layout a
 generating: a vision critic, a geometry check or a lint pass, then a fix. This project tests the opposite bet,
 that a declarative script plus a solver removes the repair loop.
 
-How the code was built: with AI coding agents working in parallel under written rules and file ownership
-(`PLAN.md`, `CLAUDE.md`, `docs/CONTRACTS.md`), and a test suite each change must pass.
+How the code was built: with AI coding agents working in parallel under written rules, file ownership and a
+test suite every change must pass. The plan, interface contracts and hand-over notes are kept in
+[`docs/process/`](docs/process).
 
 MIT licence. Bundled fonts (Inter, Fraunces, JetBrains Mono) are under the SIL Open Font Licence; icons are
 [Lucide](https://lucide.dev) (ISC).

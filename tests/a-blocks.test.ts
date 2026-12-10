@@ -54,7 +54,7 @@ test('light theme and portrait aspect lay out inside their own frame', async () 
   const scenes = layoutAll(d.scenes, skiaMeasurer, d.meta)
   assert.deepEqual(scenes[0].size, { w: 1080, h: 1920 }); assert.equal(scenes[0].theme, 'light')
   for (const s of scenes) for (const e of s.elems) if (e.solid) assert.ok(e.box.x >= 0 && e.box.x + e.box.w <= 1080 && e.box.y >= 0 && e.box.y + e.box.h <= 1920, `${e.id} outside 1080x1920`)
-  // verifier still assumes 1920x1080 until B reads scene.size (docs/requests/a.md)
+  // verifier still assumes 1920x1080 until B reads scene.size (docs/process/requests/a.md)
   void checkAll
 })
 

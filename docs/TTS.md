@@ -1,4 +1,4 @@
-# Narration engines (workstream E)
+# Narration engines
 
 `--voice <engine>:<voice>` selects an engine from the registry in `src/tts/index.ts`.
 A bare voice name (`--voice Samantha`) still means `say:Samantha`.
@@ -74,7 +74,7 @@ Kokoro requires Python `<3.13`; `tts/.python-version` pins 3.12 and uv installs 
   import + model load 15–20 s, then 8–15 s per narration line on CPU. Unloaded, Kokoro-82M is documented
   at well under real time; expect ~1 s per line. The sidecar stays up for the whole run so the load cost
   is paid once. `torch.get_num_threads()` was 4; more threads did not help under contention.
-- Indic Parler-TTS: not measured here, the repo is gated (see "Blocked" in docs/requests/e.md). Expect
+- Indic Parler-TTS: not measured here, the repo is gated (see "Blocked" in docs/process/requests/e.md). Expect
   ~15 s model load and roughly real time generation on CPU. `EXPLAIN_TTS_DEVICE=mps` is opt-in because
   parler-tts has open MPS issues.
 
