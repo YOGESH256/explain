@@ -225,21 +225,42 @@ function compare(s: Extract<Scene, { kind: 'compare' }>, m: Measurer): ResolvedS
   return { kind: 'compare', elems, dur: duration(s, last), say: s.say }
 }
 
-const ARROW_MIN = 110
-/** Shared by flow + zoom. Returns elems and node boxes. */
-function flowCore(c: Ctx, s: FlowScene) {
-  const padX = 40, padY = 28
-  const labelW = (G.CW - (s.nodes.length - 1) * ARROW_MIN) / s.nodes.length - 2 * padX
+const ARROW_MIN = 110, ARROW_MIN_DOWN = 84, FLOW_PAD_X = 40, FLOW_PAD_Y = 28, FLOW_MIN_FS = 22
+/** A single row is kept while its labels stay at least this fraction of their preferred size. */
+const ROW_KEEP = 0.75
+/** What a ragged last row costs against a full one when two arrangements give the same text size (in units of |ln aspect|). */
+const RAGGED = 0.35
+/** Rows and columns have room a single row does not; their labels may grow this far past the row's preferred size to use it. */
+const GROW = 1.3
+
+/** Arrow from the edge of `a` to the edge of `b`: right, left or down, whichever way `b` lies. Straight by construction. */
+function flowArrow(a: Box, b: Box): { from: Pt; to: Pt; box: Box } {
+  const cy = a.y + a.h / 2, cx = a.x + a.w / 2
+  if (b.x >= a.x + a.w) { const from = { x: a.x + a.w + 16, y: cy }, to = { x: b.x - 16, y: cy }; return { from, to, box: { x: from.x, y: cy - 14, w: to.x - from.x, h: 28 } } }
+  if (b.x + b.w <= a.x) { const from = { x: a.x - 16, y: cy }, to = { x: b.x + b.w + 16, y: cy }; return { from, to, box: { x: to.x, y: cy - 14, w: from.x - to.x, h: 28 } } }
+  const from = { x: cx, y: a.y + a.h + 16 }, to = { x: cx, y: b.y - 16 }
+  return { from, to, box: { x: cx - 14, y: from.y, w: 28, h: to.y - from.y } }
+}
+
+/**
+ * Shared by flow + zoom. Returns elems and node boxes.
+ * `cols` is the arrangement: nodes per row. All of them in one row is the classic flow; fewer makes rows that snake
+ * (left to right, then back right to left, so every arrow stays short and straight); one makes a column.
+ * `pref` is the label size aimed for. Lines are broken at that size before solving, so it is part of the arrangement.
+ */
+function flowCore(c: Ctx, s: FlowScene, cols = s.nodes.length, pref = 42) {
+  const padX = FLOW_PAD_X, padY = FLOW_PAD_Y, count = s.nodes.length, row = cols >= count
+  const labelW = (G.CW - (Math.min(cols, count) - 1) * ARROW_MIN) / Math.min(cols, count) - 2 * padX
   const nodes = s.nodes.map((n, i) => {
-    const label = c.text({ id: `label${i}`, text: stripIcon(n), role: 'strong', pref: 42, min: 22, wrapW: labelW })
+    const label = c.text({ id: `label${i}`, text: stripIcon(n), role: 'strong', pref, min: FLOW_MIN_FS, wrapW: labelW })
     const name = ICONS && iconFor(n), src = name ? ICONS!(name, T.accent) : undefined
     return { box: c.box(`node${i}`), label, icon: src ? { src, box: c.icon(`icon${i}`, label.fs, 1.4) } : undefined }
   })
   c.sameFs(nodes.map((n) => n.label))
   let titleT: TextV | undefined
   if (s.title) { titleT = c.text({ id: 'ftitle', text: s.title, role: 'title', wrapW: G.CW, align: ED() ? 'left' : 'center' }); c.inside(titleT); if (ED()) c.eq([titleT.x], [M], POS); else c.centerX(titleT, [G.W / 2]); c.eq([titleT.y], [M], POS) }
-  nodes.forEach((n, i) => {
-    c.inside(n.box)
+  /** Label (and icon) inside the node. `hug`: the node is exactly as wide as its label; otherwise at least as wide. */
+  const inner = (n: (typeof nodes)[number], hug: boolean) => {
     if (n.icon) {
       // icon above label, both centred; node grows to hold the column
       c.ge([n.box.w], [n.label.w, 2 * padX]); c.ge([n.box.w], [n.icon.box.w, 2 * padX]); c.eq([n.box.w], [n.label.w, 2 * padX], POS)
@@ -251,21 +272,47 @@ function flowCore(c: Ctx, s: FlowScene) {
       c.eq([n.label.y], [n.icon.box.y, n.icon.box.h, 10])
       c.eq([n.icon.box.y, [0.5, n.icon.box.h], [0.5, n.label.h], 5], [n.box.y, [0.5, n.box.h]])
     } else {
-      c.eq([n.box.w], [n.label.w, 2 * padX]); c.ge([n.box.h], [n.label.h, 2 * padY]); c.eq([n.box.h], [n.label.h, 2 * padY], POS)
+      if (hug) c.eq([n.box.w], [n.label.w, 2 * padX]); else { c.ge([n.box.w], [n.label.w, 2 * padX]); c.eq([n.box.w], [n.label.w, 2 * padX], POS) }
+      c.ge([n.box.h], [n.label.h, 2 * padY]); c.eq([n.box.h], [n.label.h, 2 * padY], POS)
       c.sameCenterX(n.label, n.box, REQ); c.sameCenterY(n.label, n.box, REQ)
     }
-    c.centerY(n.box, [G.H / 2])
-    if (i > 0) {
-      const p = nodes[i - 1].box
-      c.eq([n.box.h], [p.h], TIE); c.eq([n.box.y], [p.y], TIE)
-      c.rightOf(p, n.box, ARROW_MIN)
-      if (i > 1) { const pp = nodes[i - 2].box; c.eq([n.box.x, [-1, p.x], [-1, p.w]], [p.x, [-1, pp.x], [-1, pp.w]], TIE) }
-      else c.eq([n.box.x], [p.x, p.w, 170], POS)
-    }
-    if (titleT) c.ge([n.box.y], [titleT.y, titleT.h, 60])
-  })
-  const first = nodes[0].box, last = nodes[nodes.length - 1].box
-  c.eq([first.x, last.x, last.w], [G.W], POS)
+  }
+  if (row) {
+    nodes.forEach((n, i) => {
+      c.inside(n.box)
+      inner(n, true)
+      c.centerY(n.box, [G.H / 2])
+      if (i > 0) {
+        const p = nodes[i - 1].box
+        c.eq([n.box.h], [p.h], TIE); c.eq([n.box.y], [p.y], TIE)
+        c.rightOf(p, n.box, ARROW_MIN)
+        if (i > 1) { const pp = nodes[i - 2].box; c.eq([n.box.x, [-1, p.x], [-1, p.w]], [p.x, [-1, pp.x], [-1, pp.w]], TIE) }
+        else c.eq([n.box.x], [p.x, p.w, 170], POS)
+      }
+      if (titleT) c.ge([n.box.y], [titleT.y, titleT.h, 60])
+    })
+    const first = nodes[0].box, last = nodes[nodes.length - 1].box
+    c.eq([first.x, last.x, last.w], [G.W], POS)
+  } else {
+    // A grid of equal cells: node i sits at (column, row) with one cell size and one gap each way, all solver
+    // variables. Separation is REQUIRED through the gaps; rows alternate direction so consecutive nodes are neighbours.
+    const rows = Math.ceil(count / cols)
+    // One width for every cell keeps the columns aligned. Each row has its own height, tied equal: rows stay uniform
+    // while that fits (the text shrinks first), and only a frame too short for that lets a row of plain labels be lower.
+    const cw = c.v('cell.w'), gx = c.v('gap.x'), gy = c.v('gap.y'), x0 = c.v('grid.x'), y0 = c.v('grid.y')
+    const ch = Array.from({ length: rows }, (_, r) => c.v(`row${r}.h`))
+    for (let r = 1; r < rows; r++) c.eq([ch[r]], [ch[0]], TIE)
+    c.ge([gx], [ARROW_MIN]); c.ge([gy], [ARROW_MIN_DOWN]); c.eq([gx], [170], POS); c.eq([gy], [ARROW_MIN], POS)
+    nodes.forEach((n, i) => {
+      const r = Math.floor(i / cols), j = i % cols, col = r % 2 ? cols - 1 - j : j
+      c.inside(n.box)
+      inner(n, false)
+      c.eq([n.box.w], [cw]); c.eq([n.box.h], [ch[r]])
+      c.eq([n.box.x], col ? [x0, [col, cw], [col, gx]] : [x0]); c.eq([n.box.y], [y0, ...ch.slice(0, r), ...(r ? [[r, gy] as Term] : [])])
+      if (titleT) c.ge([n.box.y], [titleT.y, titleT.h, 60])
+    })
+    c.eq([[2, x0], [cols, cw], [cols - 1, gx]], [G.W], POS); c.eq([[2, y0], ...ch, [rows - 1, gy]], [G.H], POS)
+  }
   c.solve()
   const elems: Elem[] = []
   if (titleT) elems.push(c.textElem(titleT, 0))
@@ -275,18 +322,51 @@ function flowCore(c: Ctx, s: FlowScene) {
     elems.push(...c.tag(i, c.rectElem(`node${i}`, n.box, t, { fill: T.node, radius: R(18), solid: true, ring: true }), c.textElem(n.label, t, false)))
     if (n.icon) elems.push(...c.tag(i, { ...c.imageElem(`icon${i}`, n.icon.box, n.icon.src, t), solid: false }))
     boxes.push(c.out(n.box))
-    if (i > 0) {
-      const a = boxes[i - 1], b = boxes[i], cy = a.y + a.h / 2
-      const from = { x: a.x + a.w + 16, y: cy }, to = { x: b.x - 16, y: cy }
-      elems.push({ type: 'arrow', id: `arrow${i}`, from, to, color: T.muted, enter: t + 0.15, enterDur: 0.45, solid: true, item: i, box: { x: from.x, y: cy - 14, w: to.x - from.x, h: 28 } })
-    }
+    if (i > 0) elems.push({ type: 'arrow', id: `arrow${i}`, ...flowArrow(boxes[i - 1], boxes[i]), color: T.muted, enter: t + 0.15, enterDur: 0.45, solid: true, item: i })
   })
-  return { elems, boxes, lastEnter: (nodes.length - 1) * 0.55 }
+  return { elems, boxes, lastEnter: (nodes.length - 1) * 0.55, fs: nodes[0].label.fs.value() }
+}
+
+/**
+ * Choose a flow's arrangement. One row stays while its labels are readable, so a script that fitted before looks
+ * the same. Otherwise every arrangement that satisfies the required constraints is solved, the largest text wins,
+ * and among equals the one whose outline is closest to the frame's shape. A fixed list tried in a fixed order:
+ * no rendering and no retry, so the same script always gives the same frame.
+ */
+function arrangeFlow(s: FlowScene, m: Measurer) {
+  const count = s.nodes.length
+  const solve = (cols: number, pref: number) => {
+    try { return { core: flowCore(new Ctx(m), s, cols, pref), cols } }
+    catch (e) { if (e instanceof Error && /unsatisfiable/.test(e.message)) return undefined; throw e }
+  }
+  // Rows and a column are tried at the larger size first, then at the row's own: a label that breaks into two lines
+  // at the larger size stays broken when the solver shrinks it, and may end smaller than it would unbroken.
+  const attempt = (cols: number) => {
+    if (cols >= count) return solve(cols, 42)
+    const big = solve(cols, 42 * GROW), plain = solve(cols, 42)
+    return big && plain ? (plain.core.fs > big.core.fs + 0.5 ? plain : big) : big ?? plain
+  }
+  const row = attempt(count)
+  if (row && row.core.fs >= ROW_KEEP * 42) return row.core
+  // No cell is narrower than its padding or lower than one line at the minimum size, so the frame bounds how many
+  // columns and rows can exist at all. Arrangements outside that are not solved: they cannot be satisfied.
+  const mostCols = Math.floor((G.CW + ARROW_MIN) / (2 * FLOW_PAD_X + ARROW_MIN))
+  const mostRows = Math.floor((G.H - 2 * M + ARROW_MIN_DOWN) / (2 * FLOW_PAD_Y + FLOW_MIN_FS + ARROW_MIN_DOWN))
+  const fits = [row]
+  for (let cols = Math.min(count - 1, mostCols); cols >= Math.max(1, Math.ceil(count / mostRows)); cols--) fits.push(attempt(cols))
+  const ok = fits.filter((a) => a !== undefined)
+  if (!ok.length) throw new Error('unsatisfiable: no arrangement of this flow fits the frame')
+  const best = Math.max(...ok.map((a) => a.core.fs))
+  const cost = (a: (typeof ok)[number]) => {
+    const b = a.core.boxes, x0 = Math.min(...b.map((n) => n.x)), y0 = Math.min(...b.map((n) => n.y))
+    const w = Math.max(...b.map((n) => n.x + n.w)) - x0, h = Math.max(...b.map((n) => n.y + n.h)) - y0
+    return Math.abs(Math.log(w / h / (G.W / G.H))) + (a.cols < count && count % a.cols ? RAGGED : 0)
+  }
+  return ok.filter((a) => a.core.fs >= best - 0.5).reduce((p, a) => (cost(a) < cost(p) - 1e-9 ? a : p)).core
 }
 
 function flow(s: FlowScene, m: Measurer): ResolvedScene {
-  const c = new Ctx(m)
-  const { elems, lastEnter } = flowCore(c, s)
+  const { elems, lastEnter } = arrangeFlow(s, m)
   return { kind: 'flow', elems, dur: duration(s, lastEnter), say: s.say }
 }
 
@@ -295,28 +375,46 @@ function zoom(s: Extract<Scene, { kind: 'zoom' }>, prev: FlowScene | undefined, 
   const name = (l: string) => stripIcon(l.trim()).trim().toLowerCase()
   const idx = prev.nodes.findIndex((n) => name(n) === name(s.target))
   if (idx < 0) throw new LayoutError(`line ${s.line}: zoom target "${s.target}" is not a node of the previous flow (${prev.nodes.map(stripIcon).join(', ')})`)
-  const c = new Ctx(m)
-  const core = flowCore(c, prev)
+  const core = arrangeFlow(prev, m)
   const elems: Elem[] = core.elems.map((e) => ({ ...e, enter: -1 }))
   const nb = core.boxes[idx]
   const scale = Math.min(3.2, Math.max(1.6, Math.min((G.W * 0.5) / nb.w, (G.H * 0.4) / nb.h)))
   const vw = G.W / scale, vh = G.H / scale
   const from: Camera = { x: G.W / 2, y: G.H / 2, scale: 1 }
-  const to: Camera = { x: nb.x + nb.w / 2, y: nb.y + nb.h / 2 + vh * 0.14, scale }
-  const viewport: Box = { x: to.x - vw / 2, y: to.y - vh / 2, w: vw, h: vh }
+  const cx = nb.x + nb.w / 2, cy = nb.y + nb.h / 2
+  let to: Camera = { x: cx, y: cy + vh * 0.14, scale }
   let lastEnter = 1.4
   if (s.note) {
-    // Second solve: note lives in world space but must fit the zoomed viewport and sit below the node.
-    const c2 = new Ctx(m)
-    const nodeBox = { x: c2.v('nx'), y: c2.v('ny'), w: c2.v('nw'), h: c2.v('nh') }
-    c2.eq([nodeBox.x], [nb.x]); c2.eq([nodeBox.y], [nb.y]); c2.eq([nodeBox.w], [nb.w]); c2.eq([nodeBox.h], [nb.h])
-    const note = c2.text({ id: 'note', text: s.note, role: 'subtitle', pref: 42 / scale, min: 18 / scale, wrapW: vw * 0.72, color: T.text })
-    c2.inside(note, viewport, 36 / scale)
-    c2.below(nodeBox, note, 44 / scale)
-    c2.centerX(note, [to.x])
-    c2.solve()
+    // Second solve: the note lives in world space, must fit the zoomed viewport and must sit beside the node. Under a
+    // one-row flow "below" is always free. In rows or a column another node may be there, so the sides are tried in a
+    // fixed order and the first one whose note touches nothing is kept; the camera leans towards that side.
+    const others = core.elems.filter((e) => e.solid).map((e) => e.box)
+    const hit = (a: Box, b: Box) => a.x + a.w > b.x + 0.5 && b.x + b.w > a.x + 0.5 && a.y + a.h > b.y + 0.5 && b.y + b.h > a.y + 0.5
+    const place = (side: 'below' | 'right' | 'left' | 'above') => {
+      const cam: Camera = side === 'below' ? { x: cx, y: cy + vh * 0.14, scale } : side === 'above' ? { x: cx, y: cy - vh * 0.14, scale }
+        : { x: cx + (side === 'right' ? 1 : -1) * vw * 0.2, y: cy, scale }
+      const viewport: Box = { x: cam.x - vw / 2, y: cam.y - vh / 2, w: vw, h: vh }
+      const c2 = new Ctx(m), gap = 44 / scale, beside = side === 'left' || side === 'right'
+      try {
+        const nodeBox = { x: c2.v('nx'), y: c2.v('ny'), w: c2.v('nw'), h: c2.v('nh') }
+        c2.eq([nodeBox.x], [nb.x]); c2.eq([nodeBox.y], [nb.y]); c2.eq([nodeBox.w], [nb.w]); c2.eq([nodeBox.h], [nb.h])
+        const note = c2.text({ id: 'note', text: s.note!, role: 'subtitle', pref: 42 / scale, min: 18 / scale, wrapW: vw * (beside ? 0.36 : 0.72), color: T.text })
+        c2.inside(note, viewport, 36 / scale)
+        if (side === 'below') c2.below(nodeBox, note, gap)
+        else if (side === 'above') { c2.le([note.y, note.h, gap], [nodeBox.y]); c2.eq([note.y, note.h, gap], [nodeBox.y], POS) }
+        else if (side === 'right') c2.rightOf(nodeBox, note, gap, POS)
+        else { c2.le([note.x, note.w, gap], [nodeBox.x]); c2.eq([note.x, note.w, gap], [nodeBox.x], POS) }
+        if (beside) c2.centerY(note, [cy]); else c2.centerX(note, [cam.x])
+        c2.solve()
+        const el = c2.textElem(note, 1.6)
+        return others.some((o) => hit(el.box, o)) ? undefined : { cam, el }
+      } catch (e) { if (e instanceof Error && /unsatisfiable/.test(e.message)) return undefined; throw e }
+    }
+    const placed = place('below') ?? place('right') ?? place('left') ?? place('above')
+    if (!placed) throw new Error('unsatisfiable: no side of the node has room for the note')
+    to = placed.cam
     lastEnter = 1.6
-    elems.push(c2.textElem(note, lastEnter))
+    elems.push(placed.el)
   }
   return { kind: 'zoom', elems, dur: duration(s, lastEnter), say: s.say, camera: { from, to, t0: 0.3, t1: 1.4 } }
 }
@@ -896,15 +994,57 @@ function dialogue(s: S<'dialogue'>, m: Measurer): ResolvedScene {
 export class LayoutError extends Error {}
 
 const HINTS: Record<Scene['kind'], string> = {
-  title: 'shorten the title or subtitle', compare: 'use fewer rows or shorter cells', flow: 'use fewer nodes or shorter labels (max ~4 nodes with long names)',
+  title: 'shorten the title or subtitle', compare: 'use fewer rows or shorter cells', flow: 'use fewer nodes or shorter labels',
   zoom: 'shorten the note', callout: 'shorten the text', list: 'use fewer or shorter items', equation: 'shorten the expression', timeline: 'use fewer events or shorter labels',
   beat: 'use a shorter phrase', slate: 'shorten the slate', reveal: 'shorten the text', dialogue: 'use fewer or shorter lines', tree: 'use fewer nodes per level or shorter labels', cells: 'use fewer or shorter cells', image: 'use a smaller caption', chart: 'use fewer bars, shorter labels, smaller values or a shorter unit', number: 'use a shorter label',
   steps: 'use fewer or shorter steps', grid: 'use fewer cards or shorter text', code: 'use fewer or shorter lines (split into two code blocks)', table: 'use fewer columns or rows, or shorter cells', quote: 'shorten the quote',
 }
 
-/** In a frame taller than wide, rows that run left to right hold less; say what does fit. */
-const NARROW_HINTS: Partial<Record<Scene['kind'], string>> = {
-  flow: 'a portrait frame holds a row of about 3 nodes with short labels; use 3 nodes, or `steps` for a longer sequence',
+/** Scene kinds made of a list: its field, what one entry is called, and the fewest a scene can have. */
+const ITEMS: Partial<Record<Scene['kind'], [field: string, noun: string, fewest: number]>> = {
+  flow: ['nodes', 'nodes', 2], compare: ['rows', 'rows', 1], list: ['items', 'items', 1], timeline: ['events', 'events', 1], steps: ['items', 'steps', 1],
+  grid: ['cards', 'cards', 1], code: ['lines', 'lines', 1], table: ['rows', 'rows', 1], chart: ['data', 'values', 1], tree: ['nodes', 'nodes', 1],
+  cells: ['values', 'cells', 1], dialogue: ['lines', 'lines', 1],
+}
+/** Scene fields that are not text on screen: narration, references, enumerations, affixes of a number. */
+const NOT_TEXT = new Set(['kind', 'say', 'segments', 'transition', 'line', 'dur', 'src', 'chart', 'lang', 'layout', 'target', 'highlight', 'nodeSay', 'speaker', 'unit', 'prefix', 'suffix', 'over'])
+function mapTexts<V>(v: V, f: (text: string) => string): V {
+  if (typeof v === 'string') return f(v) as V
+  if (Array.isArray(v)) return v.map((x) => mapTexts(x, f)) as V
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, NOT_TEXT.has(k) ? x : mapTexts(x, f)])) as V
+  return v
+}
+/** Largest n in [lo, hi] that `ok` accepts, taking `ok` to hold up to some point and fail after it; 0 if `lo` fails. */
+function most(lo: number, hi: number, ok: (n: number) => boolean): number {
+  if (hi < lo || !ok(lo)) return 0
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (ok(mid)) lo = mid; else hi = mid - 1 }
+  return lo
+}
+/**
+ * What would fit, for a scene that does not: how many of its items, and how long its texts may be. Each figure comes
+ * from solving the reduced scene with `fits`, the same layout the build uses, so the message never promises a fix that
+ * fails. Runs only on the error path.
+ */
+function measuredHint(s: Scene, fits: (v: Scene) => boolean): string {
+  const parts: string[] = [], chars = (text: string) => Array.from(text)
+  const brief = (text: string) => (chars(text).length > 30 ? chars(text).slice(0, 28).join('').trim() + '…' : text)
+  const item = ITEMS[s.kind], list = item && (s as unknown as Record<string, unknown[]>)[item[0]]
+  if (item && Array.isArray(list) && list.length > item[2]) {
+    const n = most(item[2], list.length - 1, (k) => fits({ ...s, [item[0]]: list.slice(0, k) } as Scene))
+    // name the first entry to drop: its own text, or its first field (a step's title, an event's date, a row's left cell)
+    const first = (v: unknown): string => (typeof v === 'string' ? stripIcon(v) : v && typeof v === 'object' ? first(Object.values(v)[0]) : String(v))
+    if (n) parts.push(`with the first ${n} of ${list.length} ${item[1]} (cut from "${brief(first(list[n]))}")`)
+  }
+  const texts: string[] = []
+  mapTexts(s, (text) => { texts.push(stripIcon(text)); return text })
+  const longest = texts.reduce((a, b) => (chars(b).length > chars(a).length ? b : a), ''), size = chars(longest).length
+  if (size > 1) {
+    // a forced icon (`@name Label`) is not text on screen: it stays, only the label after it is cut
+    const cut = (k: number) => mapTexts(s, (text) => { const shown = stripIcon(text); return text.slice(0, text.length - shown.length) + chars(shown).slice(0, k).join('').trim() })
+    const n = most(1, size - 1, (k) => fits(cut(k)))
+    if (n) parts.push(`with no text longer than ${n} characters (the longest has ${size}: "${brief(longest)}")`)
+  }
+  return parts.length ? `: it fits ${parts.join(', or ')}` : ''
 }
 
 export function layoutAll(scenes: Scene[], m: Measurer, meta: DocMeta = DEFAULT_META): ResolvedScene[] {
@@ -932,8 +1072,10 @@ function layoutScenes(scenes: Scene[], m: Measurer, meta: DocMeta): ResolvedScen
       return { ...r, estDur: EST.get(s), elems: [bg, ...r.elems], segments: s.segments, size: { w: G.W, h: G.H }, theme: meta.theme, background: meta.background ?? 'soft', palette: T, drift, look: meta.look, focusStyle: meta.focus, sfx }
     }
     catch (e) {
-      if (e instanceof Error && /unsatisfiable/.test(e.message))
-        throw new LayoutError(`line ${s.line} (${s.kind}): content cannot fit on screen even at minimum font size; ${(G.W < G.H && NARROW_HINTS[s.kind]) || HINTS[s.kind]}`)
+      if (e instanceof Error && /unsatisfiable/.test(e.message)) {
+        const fits = (v: Scene) => { try { layoutOne(v, lastFlow, () => {}, m); return true } catch { return false } }
+        throw new LayoutError(`line ${s.line} (${s.kind}): content cannot fit on screen even at minimum font size; ${HINTS[s.kind]}${measuredHint(s, fits)}`)
+      }
       throw e
     }
   })

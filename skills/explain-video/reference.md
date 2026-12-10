@@ -48,7 +48,7 @@ list: Remember
 
 | Content | Block |
 |---|---|
-| A process or path, up to 5 stages (3 in portrait) | `flow`, then `zoom` on the stage that matters |
+| A process or path, up to 6 stages | `flow`, then `zoom` on the stage that matters |
 | Ordered steps that each need a line of detail | `steps` |
 | A against B | `compare` |
 | 3 to 6 parallel ideas | `grid` |

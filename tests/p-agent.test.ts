@@ -166,15 +166,15 @@ test('estimate: showcase scripts are estimated within 12 percent of their measur
   }
 })
 
-// ---------- portrait: the hint names what fits in a narrow frame ----------
+// ---------- a flow that fits no arrangement still fails with a hint ----------
 
-test('flow in 9:16 that cannot fit: the hint says three nodes and offers steps', () => {
-  assert.throws(() => layout('aspect: 9:16\n\nflow: Parse -> Solve -> Verify -> Render -> Publish\n'),
-    (e: Error) => /cannot fit/.test(e.message) && /3 nodes/.test(e.message) && /steps/.test(e.message))
+test('flow in 9:16: five nodes, which one row cannot hold, are arranged instead of refused', () => {
+  const [s] = layout('aspect: 9:16\n\nflow: Parse -> Solve -> Verify -> Render -> Publish\n')
+  assert.equal(s.elems.filter((e) => /^node\d+$/.test(e.id)).length, 5)
 })
-test('flow in 16:9 that cannot fit keeps the general hint', () => {
-  assert.throws(() => layout('flow: ' + Array.from({ length: 12 }, (_, i) => `A very long node label number ${i}`).join(' -> ') + '\n'),
-    (e: Error) => /cannot fit/.test(e.message) && /fewer nodes or shorter labels/.test(e.message) && !/3 nodes/.test(e.message))
+test('flow that fits no arrangement: the hint says fewer nodes or shorter labels', () => {
+  assert.throws(() => layout('flow: ' + Array.from({ length: 40 }, (_, i) => `A very long node label number ${i}`).join(' -> ') + '\n'),
+    (e: Error) => /cannot fit/.test(e.message) && /fewer nodes or shorter labels/.test(e.message))
 })
 
 test('check: the summary names the style when one is set, not the theme it overrides', async () => {

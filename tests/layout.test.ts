@@ -14,7 +14,7 @@ test('every example compiles with zero violations at 30 fps', async () => {
   }
 })
 test('impossible content is a LayoutError, never an overlap', () => {
-  const src = 'flow: ' + Array.from({ length: 12 }, (_, i) => `VeryLongServiceName${i}`).join(' -> ')
+  const src = 'flow: ' + Array.from({ length: 60 }, (_, i) => `VeryLongServiceName${i}`).join(' -> ')
   assert.throws(() => layoutAll(parse(src), skiaMeasurer), LayoutError)
 })
 test('text shrinks instead of overflowing', () => {

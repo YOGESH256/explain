@@ -21,7 +21,7 @@ Write the script yourself. `make` and `gen` call an outside model and are not fo
    - `↳ morph` or `↳ pan` under a scene is its transition; no such line means a plain cut.
    Revise until the estimate is on target. This step costs nothing; do the length work here.
 3. `explain <file> -o <dir> --no-video`: narration, slides, web page. Its `Narration` line ends with
-   `video length N s`: that is the real length. If you can view images, look at `<dir>/slides/NN-kind.png`
+   `video length N s`: that is the real length (with `--no-audio` there is no narration, so no such line). If you can view images, look at `<dir>/slides/NN-kind.png`
    (each shows its scene's final state). Only changed sentences are spoken again; the first run also loads the
    voice model, which can take a minute.
 4. If length or slides are off, revise and repeat from 2.
@@ -43,7 +43,7 @@ words. To shorten, merge or drop sentences before trimming words.
 | Every scene has narration, from `say:` or from its items | a silent scene flashes past |
 | On-screen text is short: labels up to 3 words, bodies up to 8. Detail goes in narration | long text shrinks the whole scene |
 | Pick the block from the content ("Which block" in reference.md) and do not use one kind twice in a row | |
-| Fill the frame: 4 flow nodes, 3 to 5 steps or list items, 3 or 4 compare rows, 4 or 6 grid cards | a 2-card grid, a 2-row compare or a lone callout leaves the screen empty |
+| Fill the frame: 4 to 6 flow nodes, 3 to 5 steps or list items, 3 or 4 compare rows, 4 or 6 grid cards | a 2-card grid, a 2-row compare or a lone callout leaves the screen empty |
 | In one flow or grid, every label has an icon or none has. Force one with `@name Label` on a node or `- @name Title \| body` on a card (any Lucide name; `check` warns if the name does not exist) | automatic icons match single keywords and can mislead ("Memory cells" gets a RAM stick) |
 | Refer to a node by its name without the icon: `- Label :: ...`, `zoom: Label` | |
 | `transition: morph` only when the next scene repeats the same labels; otherwise `pan` | morph with nothing shared becomes a cut |
@@ -55,7 +55,8 @@ words. To shorten, merge or drop sentences before trimming words.
 
 ### Portrait (`aspect: 9:16`)
 
-Rows that run left to right hold less. A flow takes 3 nodes at most; use `steps` for a longer sequence. Use 4 or
+A flow too wide for one row is arranged by the compiler as a column or as rows that snake, so it works here too;
+keep it to 6 nodes so the labels stay large, and look at the slide to see which arrangement it took. Use 4 or
 6 grid cards (3 leaves a hole). `list` and `callout` sit in one corner of a tall frame; prefer `steps`, `grid`,
 `compare`, `number` and `chart`, and end on a `beat` or `number`. `composition: centered` centres titles, flows
 and single lines; steps and lists stay left-aligned. Expect empty bands above and below: portrait scenes use the
@@ -65,7 +66,7 @@ middle of the frame.
 
 | Message | Do |
 |---|---|
-| `layout error: content cannot fit ...; <hint>` | follow the hint on that line: fewer items or shorter text. Never retry unchanged |
+| `layout error: content cannot fit ...; <hint>: it fits with the first K of N ... (cut from "X"), or with no text longer than L characters` | the figures are solved, not guessed. Do one: delete item X and everything after it, or shorten every text in that scene (head and title included) to L characters. Never retry unchanged |
 | `flow item "X" is not one of the nodes (...)` | use a name from the list |
 | `zoom target "X" is not a node of the flow before it` | zoom must follow its flow and name one of its nodes |
 | `<prop> must be a positive number` | `dur`, `max`, `over`, `from` take plain numbers |

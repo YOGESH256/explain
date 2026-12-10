@@ -55,6 +55,30 @@ worked example.
 | Nothing solver-placed leaves the safe area | Decoration (arrows, bullets, connectors) is placed by arithmetic and tested, not solved |
 | Text is never smaller than the minimum for its role | Pixels: the verifier checks boxes, so it is as good as the font measurement |
 
+**Measured, not only claimed.** `npm run proof` writes 1,000 random scripts over every scene kind, four frame
+shapes and five styles, compiles each and checks every frame. Last run (seed 1): 901 compiled, 99 refused with a
+layout error, 256,441 frames checked, **0 broken frames, 0 crashes**. A smaller run is part of the test suite.
+
+### One script, three languages
+
+![The same five-stage flow in English, German and Hindi](docs/assets/languages.png)
+
+The same script translated ([English](examples/languages/order-en.explain),
+[German](examples/languages/order-de.explain), [Hindi](examples/languages/order-hi.explain)). German compounds do
+not fit one row at a readable size, so the compiler arranged that flow in rows; nothing in the script asks for it
+and nothing was adjusted by hand. A scene has a short list of arrangements, each solved under the same required
+rules, and the one with the largest text is kept.
+
+When nothing fits, the error says what would:
+
+```
+order.explain:3: layout error: content cannot fit on screen even at minimum font size; use fewer nodes or
+shorter labels: it fits with the first 12 of 14 nodes (cut from "An extraordinarily long node…"), or with no
+text longer than 33 characters (the longest has 44: "An extraordinarily long node…")
+```
+
+Both figures come from solving the reduced scene, so the fix they name is one that works.
+
 ## Quick start
 
 Requires Node 20+ and `ffmpeg`. The neural voice also needs [`uv`](https://docs.astral.sh/uv/).

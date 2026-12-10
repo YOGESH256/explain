@@ -73,6 +73,10 @@ flow: You -> Wi-Fi -> Bank
   - Wi-Fi :: It goes through the coffee shop's Wi-Fi.
 ```
 
+A flow is one row while its labels stay readable there. When the row cannot fit the frame, or would shrink the labels
+below three quarters of their preferred size (a portrait frame, many nodes, long words), the compiler arranges the
+nodes as rows that snake or as a column and keeps the arrangement with the largest text. Nothing in the script changes.
+
 A node with a forced icon (`flow: @server Client -> @cloud Cache`) is referred to by its name alone: `- Cache :: ...`,
 `zoom: Cache`.
 

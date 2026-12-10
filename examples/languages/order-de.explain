@@ -1,0 +1,32 @@
+# The German version of order-en.explain. German compounds are long and cannot be broken, so the five-node flow that
+# is one row in English takes rows here: the compiler chose that, the script did not ask for it.
+# Narration: no German neural voice ships; on macOS build with `--voice say:Anna`, elsewhere with `--no-audio`.
+lang: de
+transitions: morph
+
+title: Wie eine Online-Bestellung zu Ihnen kommt
+  sub: Fünf Stationen zwischen Klick und Haustür
+  say: Sie tippen auf Kaufen. Das passiert danach.
+
+flow: @shopping-cart Bestellung aufgegeben -> @credit-card Zahlungsabwicklung -> @warehouse Lagerverwaltung -> @truck Kurierzustellung -> @house Ihre Haustür
+  say: Jede Bestellung hat fünf Stationen.
+  - Bestellung aufgegeben :: Zuerst erfasst der Shop Ihre Bestellung.
+  - Zahlungsabwicklung :: Dann gibt Ihre Bank die Zahlung frei.
+  - Lagerverwaltung :: Das Lager entnimmt und verpackt die Ware.
+  - Kurierzustellung :: Ein Kurier bringt sie durch die Stadt.
+  - Ihre Haustür :: Und sie kommt an Ihrer Haustür an.
+
+steps: Im Lager
+  say: Das Lager erledigt drei Dinge.
+  - Entnehmen | Ein Mitarbeiter oder ein Roboter nimmt den Artikel aus dem Regal :: Es entnimmt den Artikel.
+  - Verpacken | Der Karton wird passend zum Artikel gewählt und verschlossen :: Es verpackt ihn.
+  - Etikettieren | Das Adressetikett bestimmt jeden weiteren Schritt :: Und es etikettiert ihn.
+
+compare: Standardversand | Expressversand
+  say: Es gibt zwei Versandarten.
+  - Verlässt das Lager am nächsten Morgen | Verlässt das Lager innerhalb von zwei Stunden :: Standard geht am nächsten Morgen raus. Express innerhalb von zwei Stunden.
+  - Teilt sich den Transporter mit anderen Bestellungen | Fährt allein :: Standard teilt sich einen Transporter. Express fährt allein.
+  - Zwei bis vier Tage | Am selben Tag :: Das eine dauert Tage, das andere kommt heute an.
+
+beat: Fünf Stationen. Ein Klick.
+  say: Fünf Stationen, nach einem Klick.

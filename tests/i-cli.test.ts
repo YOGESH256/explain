@@ -22,7 +22,7 @@ test('syntax error shows file:line, the source line and exits 1', async () => {
 })
 test('layout error exits 1 with a hint', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'explain-')), f = path.join(dir, 'big.explain')
-  await writeFile(f, 'flow: ' + Array.from({ length: 12 }, (_, i) => `VeryLongServiceName${i}`).join(' -> ') + '\n')
+  await writeFile(f, 'flow: ' + Array.from({ length: 60 }, (_, i) => `VeryLongServiceName${i}`).join(' -> ') + '\n')
   const r = await cli(['check', f])
   assert.equal(r.code, 1); assert.match(r.stderr, /layout error/); assert.match(r.stderr, /fewer nodes/)
 })

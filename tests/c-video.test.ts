@@ -23,9 +23,21 @@ const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 // Refreshed 2026-09-13 by A: ink-aware text boxes, Spanish example, then again for the default soft background,
 // icons on flow/grid, and the visual-tour example (image, charts, number). The golden run must resolve icons and
 // images the way the CLI does (setLayoutHost + IMAGES), see the regen snippet in docs/process/requests/a.md.
-// Refreshed 2026-12-10 (P, docs/process/requests/p.md): dithered soft background; sibling labels in flow and tree share one size. 2026-12-11: three showcase scripts added (upi-payments, explain-intro, monsoon-hindi). The length estimate now counts cues, so the settled frame of scenes with camera drift (design-pass, last-packet-trailer, upi-payments) is sampled at a different drift position.
+// Refreshed 2026-12-10 (P, docs/process/requests/p.md): dithered soft background; sibling labels in flow and tree share one size. 2026-12-10: languages/order-{en,de,hi} added, no existing entry changed. 2026-12-11: three showcase scripts added (upi-payments, explain-intro, monsoon-hindi). The length estimate now counts cues, so the settled frame of scenes with camera drift (design-pass, last-packet-trailer, upi-payments) is sampled at a different drift position.
 // Frame zero is deliberately blank (scene fade); also hash entrances and settled content in EVERY scene.
 const goldens: Record<string, { zero: string; visible: string }> = {
+  "languages/order-de.explain": {
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "decc6c2698c91ca7f020da4b8f1eb296e1c12e78071d05138f1066e3c40c868e"
+  },
+  "languages/order-en.explain": {
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "5137de9236a3da3de13f8497b0ff740b08d99e8fa4c9a6ab17289ff2a21968e6"
+  },
+  "languages/order-hi.explain": {
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "ee189e9fb15fec2b38ce7b8df6677bcbf6acf617c51f25d06b97a2ef176aad82"
+  },
   "aspect/light-portrait.explain": {
     "zero": "42367deca487d880f974e7c8fda9a6ca86507d4f65a95aef7260e1f6d4dad907",
     "visible": "a1b930a49a27b648ce941566f5001fd2dc3dc9cb3206b84093c74b305a198df2"

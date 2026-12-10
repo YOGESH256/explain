@@ -1,0 +1,30 @@
+# One script in three languages: this file, order-de.explain and order-hi.explain. Same blocks in the same order;
+# only the words change. Nothing was adjusted by hand for any of them.
+transitions: morph
+
+title: How an online order reaches you
+  sub: Five stops between the click and your door
+  say: You tap buy. Here is what happens next.
+
+flow: @shopping-cart Order placed -> @credit-card Payment -> @warehouse Warehouse -> @truck Courier -> @house Your door
+  say: Every order makes five stops.
+  - Order placed :: First, the shop records your order.
+  - Payment :: Then your bank approves the payment.
+  - Warehouse :: The warehouse picks it and packs it.
+  - Courier :: A courier carries it across the city.
+  - Your door :: And it arrives at your door.
+
+steps: Inside the warehouse
+  say: The warehouse does three things.
+  - Pick | A worker or a robot takes the item off the shelf :: It picks the item.
+  - Pack | The box is sized to the item and sealed :: It packs it.
+  - Label | The address label decides every later step :: And it labels it.
+
+compare: Standard | Express
+  say: There are two ways to ship.
+  - Leaves the next morning | Leaves within two hours :: Standard leaves the next morning. Express leaves within two hours.
+  - Shares a van with other orders | Travels alone :: Standard shares a van. Express travels alone.
+  - Two to four days | The same day :: So one takes days, and the other arrives today.
+
+beat: Five stops. One click.
+  say: Five stops, from one click.

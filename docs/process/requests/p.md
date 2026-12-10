@@ -42,3 +42,34 @@ to `{ port, close }`.
 - Correction, same day: the cue-aware estimate is display only (`ResolvedScene.estDur`, optional, new). `dur` keeps
   the old low floor. As first written the estimate was also the floor, so a voice quicker than the estimate left
   silence at the end of every scene. Goldens of design-pass and last-packet-trailer are back to their earlier values.
+
+## 2026-12-10: a flow chooses its arrangement
+
+- `src/core/layout.ts` (A): `flowCore` takes the nodes per row and the label size aimed for. All nodes in one row is
+  the old layout, constraint for constraint; fewer makes a grid of equal-width cells whose rows alternate direction
+  (every arrow stays straight: right, left or down); one makes a column. `arrangeFlow` keeps the row while its labels
+  are at least 0.75 of the preferred 42 px, so every existing example is laid out exactly as before (lowest row size in
+  `examples/` is 34.4 px; goldens untouched). Otherwise it solves each arrangement the frame can hold, at 1.3 times
+  the row size and at the row size, and keeps the largest text; ties go to the outline closest to the frame's shape,
+  with a penalty for a ragged last row. Arrangements the frame cannot hold are not solved (a 60-node flow is refused
+  in 20 ms). Not a repair loop: a fixed list, no rendering, deterministic.
+- `zoom` uses the same arrangement as its flow. Its note is tried below, right, left and above the node and takes the
+  first side where it touches no node or arrow; the camera leans to that side. Under a one-row flow "below" is always
+  free, so existing zooms are unchanged. No free side is a `LayoutError` naming the zoom line.
+- The portrait hint ("about 3 nodes") is gone with the limit it described.
+- Tests: `tests/p-arrange.test.ts` (13, including 100 seeded random flows across four frame shapes: a `LayoutError`
+  or zero bad frames). Cross-stream: `tests/layout.test.ts` and `tests/i-cli.test.ts` used a 12-node flow as their
+  "impossible" input; it now fits, so both use 60 nodes. Assertions unchanged.
+- Docs: `docs/DSL.md`, `docs/HOW-IT-WORKS.md`, `skills/explain-video/`.
+
+## 2026-12-10: errors that name the fix; the claim as a measurement
+
+- `src/core/layout.ts` (A): on a layout error the message keeps its hint and adds what was measured: the largest
+  number of leading items that fits, and the largest text length that fits, each found by binary search over real
+  solves of the reduced scene (`measuredHint`), with the first item to drop named. Error path only. `zoom` with no room for its note now takes the same
+  path (it was a separate message).
+- `tests/p-proof.ts` (new): random scripts over all scene kinds, four frame shapes, five styles, compiled as the build
+  does; counts compiled, refused, frames checked, broken frames, crashes. `npm run proof` (new script in
+  `package.json`, no dependency). 1,000 scripts, seeds 1 and 7: 0 broken frames, 0 crashes.
+- `examples/languages/order-{en,de,hi}.explain` (new) with goldens; `docs/assets/languages.png`.
+- Tests: `tests/p-hints.test.ts` (7), `tests/p-proof.test.ts` (150 scripts).

@@ -6,6 +6,7 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "explain": "tsx src/cli/index.ts",
     "check": "tsc --noEmit && npm test",
+    "proof": "tsx tests/p-proof.ts",
     "studio": "tsx src/cli/index.ts studio"
   },
   "keywords": [],
