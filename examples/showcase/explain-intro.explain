@@ -1,0 +1,59 @@
+# Showcase: the project explains itself. Light, teal accent, pans, music bed.
+theme: light
+accent: teal
+transitions: pan
+music: warm
+voice: kokoro:bm_george
+
+title: explain
+  sub: Explainer videos, written as text
+  say: Nobody edited this video by hand. It was written as a text file, and compiled.
+
+code: One scene is a few lines of text
+  highlight: 1-3
+  - title: How DNS works
+  -   sub: From a name to an address
+  -   say: Every visit starts with a lookup.
+  -
+  - flow: Browser -> Resolver -> Server
+  -   say: The question travels in three hops.
+  say: A scene is a few lines. What to show, and what to say.
+
+flow: @file-text Text file -> @ruler Layout solver -> @scan-search Frame checker -> @film Video
+  title: What the compiler does
+  say: Then the compiler takes over.
+  - Text file :: It reads your file.
+  - Layout solver :: A constraint solver places every box and sizes every label.
+  - Frame checker :: A checker walks through every frame, looking for overlap and for text off screen.
+  - Video :: Only then are the frames drawn and encoded.
+
+zoom: Frame checker
+  note: If the content cannot fit, the build stops with an error and a line number.
+  say: If something cannot fit, you get an error with a line number, not a broken video.
+
+grid: One file, many outputs
+  say: One file gives you everything you need to present.
+  - Video | MP4 with narration :: A narrated video.
+  - Slides | PDF and PowerPoint :: Slides as PDF and PowerPoint.
+  - Web page | A player you can host :: A web player.
+  - Captions | SRT and VTT :: And captions.
+
+number: 22 kinds of scene
+  label: charts, code, timelines, trees, equations, tables and more
+  say: There are twenty two kinds of scene, from charts and code to timelines and trees.
+
+compare: By hand | With explain
+  say: Compare that with the usual way. No dragging boxes, no recording again after every change, and no checking frames by eye.
+  - Drag boxes until they line up | The solver lines them up
+  - Re-record when the script changes | Edit a line and rebuild
+  - Check every frame by eye | The compiler checks every frame
+
+steps: Three ways to start
+  say: There are three ways to start.
+  - Topic | explain make "How coffee affects sleep" :: Give it a topic, and it drafts the script.
+  - File | explain build talk.explain :: Write the file yourself.
+  - Studio | A local editor with live preview :: Or open the studio, and watch it change as you type.
+
+quote: Write it. Build it. Share it.
+  by: explain
+  say: Write it ... build it ... share it.

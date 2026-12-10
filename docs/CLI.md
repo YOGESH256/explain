@@ -14,7 +14,7 @@ explain gen "<topic>" [--lang hi] [--seconds 90] [-o file.explain]
 | command | does | writes |
 |---|---|---|
 | `build` | parse, lay out, verify every frame, narrate, render | `layout.json`, `slides/*.png`, `slides.pdf`, `slides.pptx`, `slides.md`, `index.html`, `captions.srt/.vtt`, `audio/`, `video.mp4` |
-| `check` | parse, lay out, verify; prints one line per scene with duration and narration | nothing |
+| `check` | parse, lay out, verify; prints one line per scene with duration and narration, the icon each flow node and grid card got (`none` when it has no picture), and each scene's transition; an `@icon` that does not exist is a warning | nothing |
 | `watch` | rebuilds slides and the web player on every save, serves the output dir with live reload and an error overlay | slides, `index.html` |
 | `init` | starter `.explain` covering the common blocks, plus `explain.config.json` | two files |
 | `studio` | local editor with animated preview, design controls, templates, draft recovery, and video/presentation export. AI drafting calls the configured provider; editing and preview work without a key | `out-studio/builds/<id>/` |

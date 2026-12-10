@@ -29,4 +29,4 @@ npm run explain -- examples/how-dns-works.explain -o out-dns   # full pipeline f
 npm run explain -- file.explain -o out --no-video --no-audio   # fast: check + slides + web
 npm run check                                                  # tsc + tests
 ```
-Requires Node 20+, ffmpeg. macOS `say` for default narration.
+Requires Node 20+, ffmpeg. Default narration is Kokoro (Python sidecar); macOS `say` is the zero-setup fallback.

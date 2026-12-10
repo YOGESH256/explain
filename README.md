@@ -1,122 +1,164 @@
-# explain — explainer videos as code, with layout that cannot be wrong
+# explain
 
-Write one short `.explain` text file, or let a model write it from a topic. Get a narrated MP4, an interactive
-web page, PDF and PowerPoint slides, and captions. Nothing ever overlaps or leaves the frame: positions and font
-sizes are solved by a constraint solver (Cassowary via `@lume/kiwi`), then every frame is re-checked by an
-independent verifier. Speech and visuals are in sync: each item appears exactly when its sentence is spoken.
+**Explainer videos from a text file, with layout that is solved instead of repaired.**
 
-```sh
-npm install
-npm run explain -- doctor                                  # checks ffmpeg, fonts, voices, models, keys
-npm run explain -- make "How coffee affects sleep" --seconds 60
-open out/how-coffee-affects-sleep/video.mp4
-npm run studio                                             # or: a local GUI at http://127.0.0.1:4500
+Write about twenty lines of text, or let an AI agent write them. Get a narrated MP4, editable PowerPoint and PDF
+slides, an interactive web page and captions. Text never overlaps and never leaves the frame, because positions
+and font sizes come from a constraint solver, not from the script.
+
+![Four scenes from the demo videos: a flow, a grid, a Hindi timeline, a bar chart](docs/assets/demo.gif)
+
+```
+title: How UPI payments work
+  sub: From scan to paid, in about two seconds
+  say: You scan a code, type a PIN, and the money has moved.
+
+flow: @smartphone Your app -> @network NPCI -> @landmark Your bank -> @store Shop's bank
+  say: Every payment passes through four parties.
+  - Your app :: Your app starts the request.
+  - NPCI :: NPCI, the national switch, routes it.
+
+chart: bar
+  title: UPI payments per year (billions)
+  - 2019-20 | 12.5 :: Twelve billion in twenty nineteen.
+  - 2023-24 | 131 :: And a hundred and thirty one billion four years later.
 ```
 
-## A workspace for your next explanation
+The scripts behind the demo are in [`examples/showcase/`](examples/showcase):
+[UPI payments](examples/showcase/upi-payments.explain),
+[the project explaining itself](examples/showcase/explain-intro.explain) and
+[the monsoon, in Hindi](examples/showcase/monsoon-hindi.explain).
 
-Studio brings the script, design, and motion preview into one local workspace. Edit with syntax highlighting,
-pick a visual style, and scrub through the actual scene animations. The storyline lets you jump between scenes;
-double-click a scene to find it in the script. Drafts survive reloads, and replacing a story keeps a recovery copy.
+## The idea
 
-![Studio with a script editor, animated canvas, and scene timeline](docs/assets/studio.png)
+Tools that have a model write animation code (Manim, Remotion, HTML) get layout wrong often enough that each has
+a repair stage: render, find the collisions, ask the model to fix them, render again.
 
-Start from a template, import a `.explain` file, or generate a first draft from a topic. Export a narrated video
-or just a presentation, then download the formats actually produced. Editing and silent previews need no model
-key; AI drafting sends the topic to your configured provider. See [the Studio guide](docs/CLI.md#studio).
+Here the script cannot contain a coordinate. It says *what to show and what to say*; a
+[Cassowary](https://github.com/lume/kiwi) solver decides *where*, under required rules: inside the frame, never
+touching a sibling, shrink text before anything moves, never below a readable size. If the rules cannot all
+hold, the build stops with one line: which script line, and what to shorten. A verifier then replays every frame
+of every scene and transition before anything is rendered.
 
-**Cinema** opens a separate image-to-film workspace from the sidebar. Import real photos, arrange a sequence,
-direct smooth camera moves, choose a film look, and export an MP4 with an optional synthesized soundtrack.
-The editor and renderer run locally without an API key. An optional local FLUX adapter adds text-to-image
-generation after you install its runtime and pretrained weights. This version animates still images;
-it does not generate moving subjects like Veo. See [Cinema setup and capabilities](src/cli/cinema/GUIDE.md).
+```
+.explain ──parse──▶ scenes ──solve──▶ boxes + font sizes ──verify every frame──▶ MP4 · PPTX · PDF · web page
+```
 
-Requires Node 20+ and `ffmpeg`. Clone to a short path (for example `~/explain`): espeak-ng, used by the Kokoro
-voice, breaks on paths longer than about 150 characters and `doctor` warns about it. Layout, slides and the web
-player are fully offline. Narration is Kokoro-82M on
-CPU through a Python sidecar (`uv`, 327 MB weights on first use); macOS `say` works with zero setup. Only script
-generation (`make`, `gen`) calls a model: put `OPENROUTER_API_KEY` or `GEMINI_API_KEY` in `.env`.
+**[How it works](docs/HOW-IT-WORKS.md)** walks through the four stages, with the constraint strengths and a
+worked example.
+
+### What is guaranteed, and what is not
+
+| Guaranteed for every emitted frame | Not guaranteed |
+|---|---|
+| No two solver-placed boxes overlap | A good-looking scene: correct can still be plain |
+| Nothing solver-placed leaves the safe area | Decoration (arrows, bullets, connectors) is placed by arithmetic and tested, not solved |
+| Text is never smaller than the minimum for its role | Pixels: the verifier checks boxes, so it is as good as the font measurement |
+
+## Quick start
+
+Requires Node 20+ and `ffmpeg`.
+
+```sh
+git clone <this repository> explain && cd explain
+npm install
+npm run explain -- doctor                                   # checks ffmpeg, fonts, voices
+npm run explain -- examples/showcase/upi-payments.explain -o out-upi
+open out-upi/video.mp4 out-upi/slides.pdf out-upi/index.html
+```
+
+`npm run check` runs the type checker and the full test suite.
+
+Narration is generated on your machine: Kokoro-82M through a small Python sidecar (`uv`, about 330 MB of
+weights on first use), or the macOS system voice with no setup (`--voice say:Samantha`). Nothing leaves the
+machine unless you ask a model to draft a script. Clone to a short path: the speech front end fails on paths
+longer than about 150 characters, and `doctor` warns about it.
+
+## Use it from an AI agent
+
+The format is small and cannot break layout, which makes it a good target for coding agents: the agent writes
+the script, `explain check` answers in under a second with either the scene list or the one line to fix, and
+there is nothing to look at and repair.
+
+[`skills/explain-video`](skills/explain-video/SKILL.md) is a ready skill for Claude Code and other agents that
+read `SKILL.md` files. Copy the folder into your agent's skills directory (for Claude Code,
+`~/.claude/skills/`), then ask for "a 60 second explainer of this document".
+
+```
+$ explain check talk.explain
+talk.explain: ok. 5 scenes, 43.1s, 16:9 dark, 1292 frames verified
+   2. flow      14.1s  say: The vaccine carries a harmless piece of a germ. …
+      icons: Vaccine=syringe, Immune cells=shield, Antibodies=crosshair, Memory cells=brain
+
+$ explain check crowded.explain
+crowded.explain:1: layout error: content cannot fit on screen even at minimum font size; use fewer bars, shorter labels, smaller values or a shorter unit
+```
 
 ## Commands
 
 ```
-explain make "<topic>" [--lang hi] [--seconds 90] [--audience ..] [--tone ..] [-o dir] [--voice ..] [--preview]
-explain build <file.explain> [-o dir] [--fps N] [--voice NAME] [--preview] [--no-audio] [--no-video] [--no-web]
-explain check <file.explain>          parse, solve, verify every frame, list the scenes; writes nothing
+explain build <file.explain> [-o dir] [--voice NAME] [--preview] [--no-audio] [--no-video]
+explain check <file.explain>          parse, solve, verify every frame; lists scenes, icons, transitions
 explain watch <file.explain>          rebuild slides and the web player on save, live reload
-explain gen "<topic>" [-o file]       write the .explain file only
 explain init [name]                   starter file and config
+explain studio                        local editor with live preview (http://127.0.0.1:4500)
+explain make "<topic>" [--seconds 90] [--lang hi]     draft the script with a model, then build
 explain doctor                        environment check with fixes
-explain studio                        local GUI: write, preview, build
 ```
 
-Every stage reports progress; errors point at `file:line` with the source line. Details in `docs/CLI.md`.
+`explain <file>` is shorthand for `build`. In a checkout, run `npm run explain -- <args>`. `make` needs
+`OPENROUTER_API_KEY` or `GEMINI_API_KEY` in `.env`; nothing else calls a model. Details: [docs/CLI.md](docs/CLI.md).
 
-## The `.explain` format
+## The format
 
-```
-lang: en
-background: dots
+22 scene kinds: title, flow, zoom, steps, compare, grid, table, code, timeline, equation (TeX), callout, quote,
+list, image, chart, number, beat, tree, cells, slate, reveal, dialogue. `- item :: sentence` gives an item its
+own narration; it appears when that sentence is spoken. Header lines choose theme, accent, aspect ratio
+(16:9, 9:16, 1:1, 2.39:1), language, voice, transitions, camera and music.
+Full reference: [docs/DSL.md](docs/DSL.md).
 
-title: How HTTPS Keeps You Safe
-  sub: What the padlock actually does
-  say: Every time you see a padlock, three promises are being kept.
+## Studio
 
-flow: You -> Coffee shop Wi-Fi -> Internet -> Bank
-  say: Your request takes a long road.
-  - Coffee shop Wi-Fi :: It goes through a Wi-Fi run by someone you have never met.
-  - Bank :: And finally reaches the bank.
+`npm run studio` opens a local editor: script on the left, the real animated preview on the right, design
+controls, templates, draft recovery and export. Editing and preview need no model key.
 
-steps: The handshake
-  - Hello | The browser lists its ciphers :: First, hello.
-  - Certificate | The bank proves who it is :: Second, the certificate.
+![Studio with a script editor, animated canvas, and scene timeline](docs/assets/studio.png)
 
-chart: bar
-  title: Demand through the day
-  - 6am | 22 :: Demand is low at six.
-  - 6pm | 41 :: And peaks at six in the evening.
+A separate **Cinema** workspace turns still photos into a short film with camera moves; see
+[its guide](src/cli/cinema/GUIDE.md).
 
-number: 8,760 hours
-  label: A year of keeping the lights on
-```
-
-22 blocks: title, flow, zoom, steps, compare, grid, table, code, timeline, equation (TeX), callout, quote, list,
-image, chart, number, beat, tree, cells, slate, reveal, dialogue. Transitions morph or pan between scenes; film look,
-camera drift, procedural music and effects are headers. Bundled Inter, Fraunces and JetBrains Mono, four style playbooks. Headers: theme, aspect (16:9, 9:16, 1:1), lang, voice, background, icons, param. Icons appear on
-flow nodes and cards from their words. `- item :: sentence` gives an item its own narration; it is revealed and
-highlighted while that sentence plays. Full reference: `docs/DSL.md`.
-
-## Why it is different
-
-Every other topic-to-video tool lets a model place things, renders, looks for overlaps, and retries. Here the
-model only writes the script. Geometry comes from the solver under hard rules (inside the frame, never touching a
-sibling, shrink text before anything moves), motion is limited to transforms that provably stay inside each
-element's final box, and `src/core/verify.ts` replays every frame to confirm it. A weak model can write a boring
-script; it cannot produce a broken frame. The layout guarantee, the motion argument (`docs/MOTION.md`) and the
-one-source-many-targets pipeline are the parts nothing else has.
-
-## Pipeline
-
-```
-.explain ─parse─▶ Scene[] ─solve (Kiwi)─▶ ResolvedScene[] ─verify every frame─▶ layout.json
-                                              │  narration per sentence → cue times → reveal + focus
-                                              ├─▶ skia frames → ffmpeg → video.mp4 (+ captions.srt/.vtt)
-                                              ├─▶ PNG per scene, slides.pdf, slides.pptx (editable), slides.md
-                                              └─▶ index.html: same drawing code, scrub bar, sliders re-solve live
-```
+## Repository map
 
 | path | role |
 |---|---|
-| `src/core/` | parser, constraint layout, verifier, drawing (no Node imports), sync, icons |
-| `src/targets/` | video, slides, pptx, markdown, web player |
-| `src/tts/` | narration engines (say, kokoro, indic), cache, captions, fonts per script |
-| `src/llm/` | outline → JSON → `.explain` generation with compile feedback |
-| `src/cli/` | commands, progress, config, doctor |
-| `tests/` | `npm run check`: typecheck, compiler, output, HTTP, browser, and narration tests |
-| `docs/` | DSL, CLI, contracts, motion, TTS, generation, plan handoffs |
+| `src/core/` | parser, constraint layout, verifier, drawing (no Node imports, shared with the web player) |
+| `src/targets/` | video, slides, PowerPoint, Markdown, web player |
+| `src/tts/` | narration engines (Kokoro, Indic Parler-TTS, macOS `say`), cache, captions |
+| `src/llm/` | topic → outline → script, with compile errors fed back to the model |
+| `src/cli/` | commands, Studio, Cinema, `doctor` |
+| `skills/explain-video/` | the agent skill |
+| `tests/` | compiler, layout, golden frames, HTTP, browser and narration tests |
+| `docs/` | [how it works](docs/HOW-IT-WORKS.md), [format](docs/DSL.md), [CLI](docs/CLI.md), [motion safety argument](docs/MOTION.md), [narration](docs/TTS.md) |
 
-## Working on it
+## Status and limits
 
-`PLAN.md` lists the workstreams with strict file ownership so several agents can work in parallel; `CLAUDE.md`
-has the rules; `docs/TERMINALS.md` has the paste-ready prompts. The [project review](docs/REVIEW.md) records the
-Studio improvements and the next engineering priorities. MIT licence.
+Working prototype, used end to end on macOS. Known limits:
+
+- Visual range is the 22 scene kinds. There is no free-form animation, stock footage or generated imagery.
+- Scenes are correct but can look sparse; filling the frame better is the next layout work.
+- Video encoding takes about as long as the video itself.
+- Narration voices: eight languages through Kokoro, more Indian languages through Indic Parler-TTS; quality
+  varies by language.
+- Developed and tested on macOS; Linux and Windows are untested.
+
+## Background
+
+The approach came out of a survey of open explainer-video generators (Code2Video, TheoremExplainAgent,
+Manim-based agents, HyperFrames, Remotion): all of them check or repair layout after generating it. This
+project tests the opposite bet, that a declarative script plus a solver removes the repair loop.
+
+How the code was built: with AI coding agents working in parallel under written rules and file ownership
+(`PLAN.md`, `CLAUDE.md`, `docs/CONTRACTS.md`), and a test suite each change must pass.
+
+MIT licence. Bundled fonts (Inter, Fraunces, JetBrains Mono) are under the SIL Open Font Licence; icons are
+[Lucide](https://lucide.dev) (ISC).

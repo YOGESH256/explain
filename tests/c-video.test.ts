@@ -23,7 +23,7 @@ const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 // Refreshed 2026-09-13 by A: ink-aware text boxes, Spanish example, then again for the default soft background,
 // icons on flow/grid, and the visual-tour example (image, charts, number). The golden run must resolve icons and
 // images the way the CLI does (setLayoutHost + IMAGES), see the regen snippet in docs/requests/a.md.
-// Refreshed 2026-12-10 (P, docs/requests/p.md): dithered soft background; sibling labels in flow and tree share one size.
+// Refreshed 2026-12-10 (P, docs/requests/p.md): dithered soft background; sibling labels in flow and tree share one size. 2026-12-11: three showcase scripts added (upi-payments, explain-intro, monsoon-hindi). The length estimate now counts cues, so the settled frame of scenes with camera drift (design-pass, last-packet-trailer, upi-payments) is sampled at a different drift position.
 // Frame zero is deliberately blank (scene fade); also hash entrances and settled content in EVERY scene.
 const goldens: Record<string, { zero: string; visible: string }> = {
   "aspect/light-portrait.explain": {
@@ -58,13 +58,25 @@ const goldens: Record<string, { zero: string; visible: string }> = {
     "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
     "visible": "cff5349afc03f53659f55a53206589d6b346c85cec0d14c57170b80da130d77c"
   },
+  "showcase/explain-intro.explain": {
+    "zero": "c89ba5a6f505ee98fec075963a5e92345b49cfac1bfc3c21006afe17c963ad27",
+    "visible": "43688faa95a8facc18563fc76b1fa3a1ccf5deaf69be68a9c6bd6c04622fa462"
+  },
+  "showcase/monsoon-hindi.explain": {
+    "zero": "f82291cd0428190c31a0254215dfecc1b4997083e02c1825db491023c33ab84f",
+    "visible": "a74093f91584c4f3d9d1f3b8080b129a27354063b012f7e65ac7a84968a5b3bf"
+  },
+  "showcase/upi-payments.explain": {
+    "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
+    "visible": "20286c17b24cb30e35d5f243f19daff364efeb1cf235b32f66dea90937f0c7f5"
+  },
   "showcase/design-pass.explain": {
     "zero": "5929c3d808a20fe4adbbe20cebb4b7a3126d735760a7b1b8debe640a7d3c7fa4",
-    "visible": "c15c23cc1da2ed250342f1f13bb3e57353c6c5694f485519951debac3a487192"
+    "visible": "093ee4dc16dfc8c48dd7ff94720cd9fe05591e061643f006855c95013870d48f"
   },
   "showcase/last-packet-trailer.explain": {
     "zero": "7ae85c1e16be6ff80716fb66fa8877b81ae37baa2ef4e2abb65d63068dcb5a4b",
-    "visible": "49101a63cd6bc1d757a5ff9f6743b358dcc5e974bf8f02a784410b8b37da7e92"
+    "visible": "0c50c2ccba0d4698750dcd40b49ff237e3a32f1e65bcefa1db6f8e90870f7267"
   },
   "showcase/paani-ka-chakra.explain": {
     "zero": "5e475eb21467fc54b05a9ba1f2626b92a5df7f3add07ef47e97c2b31fa9878cb",

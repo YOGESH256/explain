@@ -209,3 +209,15 @@ test('build: a failed build removes its staging folder and leaves the previous o
   assert.equal(await exists(`${out}.building`), false, 'staging folder removed')
   assert.equal(await readFile(path.join(out, 'keep.txt'), 'utf8'), 'old')
 })
+
+// ---------- one video file in the output, not two ----------
+
+test('build: the output holds video.mp4 only; the intermediate silent render is not left beside it', async () => {
+  const dir = await tmp(), f = path.join(dir, 'a.explain'), out = path.join(dir, 'out')
+  await writeFile(f, 'title: Hello\n  dur: 1\n')
+  const r = await cli([f, '-o', out, '--no-audio', '--no-web', '--preview'])
+  assert.equal(r.code, 0, r.stderr)
+  const names = await readdir(out)
+  assert.ok(names.includes('video.mp4'))
+  assert.deepEqual(names.filter((n) => n.endsWith('.mp4')), ['video.mp4'])
+})

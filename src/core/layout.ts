@@ -153,8 +153,15 @@ class Ctx {
 }
 
 function duration(scene: Scene, lastEnter: number): number {
-  const words = scene.say ? scene.say.split(/\s+/).length : 0
-  const spoken = words ? words / 2.6 + 1 : 0
+  // Estimate of the narrated length before any speech exists, fitted to measured Kokoro clips (en, hi): a clip lasts
+  // about 0.31 s per word plus 0.85 s, each cue is followed by a 0.35 s gap, and the scene adds its fade and a tail
+  // (src/tts/index.ts). Counting words alone made a scene of many short cues look half as long as it is.
+  // Hindi clips measured slower and with a longer tail (0.345 s per word plus 1.2 s); used for every non-Latin script.
+  const [perWord, perClip] = DOC_SCRIPT === 'latin' ? [0.31, 0.85] : [0.345, 1.2]
+  const clip = (text: string) => perWord * text.trim().split(/\s+/).filter(Boolean).length + perClip
+  const cues = scene.segments && scene.segments.length > 1 ? scene.segments : undefined
+  const speech = cues ? cues.reduce((a, c) => a + clip(c.text) + 0.35 + (c.pauseBefore ?? 0), 0) : scene.say ? clip(scene.say) : 0
+  const spoken = speech ? 0.3 + speech + 0.8 : 0
   return Math.max(scene.dur ?? 0, spoken, lastEnter + 1.8, 3)
 }
 
@@ -889,6 +896,11 @@ const HINTS: Record<Scene['kind'], string> = {
   steps: 'use fewer or shorter steps', grid: 'use fewer cards or shorter text', code: 'use fewer or shorter lines (split into two code blocks)', table: 'use fewer columns or rows, or shorter cells', quote: 'shorten the quote',
 }
 
+/** In a frame taller than wide, rows that run left to right hold less; say what does fit. */
+const NARROW_HINTS: Partial<Record<Scene['kind'], string>> = {
+  flow: 'a portrait frame holds a row of about 3 nodes with short labels; use 3 nodes, or `steps` for a longer sequence',
+}
+
 export function layoutAll(scenes: Scene[], m: Measurer, meta: DocMeta = DEFAULT_META): ResolvedScene[] {
   const size = ASPECTS[meta.aspect]
   G.W = size.w; G.H = size.h; G.CW = size.w - 2 * M
@@ -915,7 +927,7 @@ function layoutScenes(scenes: Scene[], m: Measurer, meta: DocMeta): ResolvedScen
     }
     catch (e) {
       if (e instanceof Error && /unsatisfiable/.test(e.message))
-        throw new LayoutError(`line ${s.line} (${s.kind}): content cannot fit on screen even at minimum font size; ${HINTS[s.kind]}`)
+        throw new LayoutError(`line ${s.line} (${s.kind}): content cannot fit on screen even at minimum font size; ${(G.W < G.H && NARROW_HINTS[s.kind]) || HINTS[s.kind]}`)
       throw e
     }
   })

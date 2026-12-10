@@ -29,3 +29,13 @@ to `{ port, close }`.
 - `src/llm/client.ts` (F): a 401/403 from the provider names the key variable, `.env` and where to get a key.
 - Tests: `tests/p-agent.test.ts`.
 - `tts/explain_tts/__pycache__/` is no longer tracked (build artefact); `__pycache__/` added to `.gitignore`.
+- `src/cli/build.ts` (I): `check` prints an `icons:` line for flow and grid scenes and warns on an unknown `@icon`.
+- `skills/explain-video/` (new): agent skill, `SKILL.md` plus `reference.md`. `tests/p-agent.test.ts` compiles the
+  reference example and fails if a scene kind is missing from the reference.
+- `examples/showcase/`: `upi-payments`, `explain-intro`, `monsoon-hindi` added, with goldens in `tests/c-video.test.ts`.
+- `docs/HOW-IT-WORKS.md` (new) and a rewritten `README.md`: the guarantee is stated with its limits.
+- `src/core/layout.ts` (A): the length estimated before narration counts cues, not only words (fitted to 104 measured
+  clips); it was 20 to 50 percent short on scripts with many short cues. `check` and the Narration line report the
+  video length including transitions. Goldens of the three examples with `camera:` drift refreshed: their settled
+  frame is sampled at a different drift position. A flow that cannot fit a portrait frame gets a portrait hint.
+- `src/cli/build.ts` (I): `video-silent.mp4` is removed after muxing.

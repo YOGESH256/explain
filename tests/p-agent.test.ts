@@ -82,3 +82,103 @@ test('openrouter: other failures keep the provider message', async () => {
   const c = openRouterClient('k', 'some/model', reply(400, '{"error":{"message":"bad model"}}'))
   await assert.rejects(c.complete('s', 'u'), /HTTP 400.*bad model/)
 })
+
+// ---------- `check` tells a writer who cannot see the frame which icon each label got ----------
+
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+const run = promisify(execFile)
+const checkCli = async (src: string) => {
+  const f = path.join(await mkdtemp(path.join(tmpdir(), 'explain-agent-')), 'a.explain')
+  await writeFile(f, src)
+  return run(process.execPath, ['--import', 'tsx', path.resolve('src/cli/index.ts'), 'check', f]).catch((e) => ({ stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? '') }))
+}
+
+test('check: lists the icon each flow node and grid card got, and marks the ones with none', async () => {
+  const r = await checkCli('flow: @syringe Vaccine -> Antibodies -> Memory cells\n\ngrid: Why\n  - Server | one\n  - Zzyzx | two\n')
+  assert.match(r.stdout, /icons: Vaccine=syringe, Antibodies=none, Memory cells=memory-stick/)
+  assert.match(r.stdout, /icons: Server=server, Zzyzx=none/)
+})
+test('check: a forced icon that does not exist is a warning naming the label', async () => {
+  const r = await checkCli('flow: @notanicon Thing -> @cloud Cache\n')
+  assert.match(r.stderr, /scene 1: unknown icon "@notanicon" on "Thing"/)
+  assert.match(r.stdout, /icons: Thing=none, Cache=cloud/)
+})
+test('check: with "icons: off" no icon line is printed', async () => {
+  const r = await checkCli('icons: off\n\nflow: Server -> Cloud\n')
+  assert.doesNotMatch(r.stdout, /icons:/)
+})
+
+// ---------- the agent skill stays true to the compiler ----------
+
+import { readFileSync } from 'node:fs'
+
+const skillRef = readFileSync('skills/explain-video/reference.md', 'utf8')
+
+test('skill: the example in the reference compiles and lays out', () => {
+  const example = /## Complete example\n\n```\n([\s\S]*?)\n```/.exec(skillRef)?.[1]
+  assert.ok(example, 'reference.md has a complete example')
+  const scenes = layout(example + '\n')
+  assert.ok(scenes.length >= 6)
+})
+test('skill: the reference documents every scene kind the parser accepts', () => {
+  const kinds = /const SCENE_KINDS = new Set\(\[([^\]]+)\]\)/.exec(readFileSync('src/core/dsl.ts', 'utf8'))![1].split(',').map((k) => k.trim().replace(/'/g, ''))
+  assert.ok(kinds.length >= 22)
+  for (const k of kinds) assert.ok(skillRef.includes(`| \`${k}\` |`), `reference.md has no row for "${k}"`)
+})
+test('skill: SKILL.md has a name and a description that says when to use it', () => {
+  const md = readFileSync('skills/explain-video/SKILL.md', 'utf8'), fm = /^---\n([\s\S]*?)\n---/.exec(md)?.[1] ?? ''
+  assert.match(fm, /^name: explain-video$/m)
+  assert.match(fm, /^description: Use when /m)
+  assert.ok(fm.length < 1024)
+})
+
+// ---------- the length `check` reports is the length of the video, transitions included ----------
+
+test('check: the reported total includes transition time', async () => {
+  const r = await checkCli('transitions: pan\n\ntitle: One\n  say: First scene says a few words here.\n\nlist: Two\n  say: Second scene.\n  - a\n  - b\n\ntitle: Three\n  say: Third scene ends it.\n')
+  const head = Number(/scenes, ([\d.]+)s,/.exec(r.stdout)?.[1])
+  const sceneSum = [...r.stdout.matchAll(/^\s+\d+\. \w+\s+([\d.]+)s/gm)].reduce((a, m) => a + Number(m[1]), 0)
+  const transSum = [...r.stdout.matchAll(/↳ \w+ ([\d.]+)s/g)].reduce((a, m) => a + Number(m[1]), 0)
+  assert.ok(transSum > 1, `expected two pans, got ${transSum}s of transitions:\n${r.stdout}`)
+  assert.ok(Math.abs(head - (sceneSum + transSum)) < 0.15, `header says ${head}s, scenes ${sceneSum.toFixed(1)}s + transitions ${transSum.toFixed(1)}s`)
+})
+
+// ---------- the length estimated before any speech exists is close to the spoken length ----------
+// Measured on 104 Kokoro clips (en and hi): a clip lasts about 0.31 s per word plus 0.85 s, and every cue adds a 0.35 s gap.
+
+const sceneSeconds = (scenes: ResolvedScene[]) => scenes.reduce((a, s) => a + s.dur, 0)
+
+test('estimate: a scene of four one-word cues is not estimated as if it were four words in one breath', () => {
+  const [scene] = layout('steps: Four stages\n  - Parse | a :: Parse.\n  - Solve | b :: Solve.\n  - Verify | c :: Verify.\n  - Render | d :: Render.\n')
+  assert.ok(scene.dur > 6, `estimated ${scene.dur.toFixed(1)}s; four cues take about 1.5 s each when spoken`)
+})
+test('estimate: showcase scripts are estimated within 12 percent of their measured narrated length', () => {
+  // measured: `explain build`, Narration line, seconds of scenes with kokoro voices on 2026-12-11
+  const measured: Record<string, number> = { 'explain-intro': 98.4, 'upi-payments': 97.8, 'monsoon-hindi': 103.5 }
+  for (const [name, real] of Object.entries(measured)) {
+    const est = sceneSeconds(layout(readFileSync(`examples/showcase/${name}.explain`, 'utf8')))
+    assert.ok(Math.abs(est - real) / real < 0.12, `${name}: estimated ${est.toFixed(1)}s, measured ${real}s`)
+  }
+})
+
+// ---------- portrait: the hint names what fits in a narrow frame ----------
+
+test('flow in 9:16 that cannot fit: the hint says three nodes and offers steps', () => {
+  assert.throws(() => layout('aspect: 9:16\n\nflow: Parse -> Solve -> Verify -> Render -> Publish\n'),
+    (e: Error) => /cannot fit/.test(e.message) && /3 nodes/.test(e.message) && /steps/.test(e.message))
+})
+test('flow in 16:9 that cannot fit keeps the general hint', () => {
+  assert.throws(() => layout('flow: ' + Array.from({ length: 12 }, (_, i) => `A very long node label number ${i}`).join(' -> ') + '\n'),
+    (e: Error) => /cannot fit/.test(e.message) && /fewer nodes or shorter labels/.test(e.message) && !/3 nodes/.test(e.message))
+})
+
+test('check: the summary names the style when one is set, not the theme it overrides', async () => {
+  const r = await checkCli('style: paper\n\ntitle: Hello\n  say: Hi there.\n')
+  assert.match(r.stdout, /16:9 paper/)
+  assert.doesNotMatch(r.stdout, /16:9 dark/)
+})

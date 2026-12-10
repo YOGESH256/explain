@@ -1,0 +1,56 @@
+# Showcase: how UPI payments work. Dark, coral accent, morph and pan, synced flow, steps, chart.
+theme: dark
+accent: coral
+transitions: morph
+camera: push
+voice: kokoro:af_heart
+
+title: How UPI payments work
+  sub: From scan to paid, in about two seconds
+  say: You scan a code, type a PIN, and the money has moved. Here is what happens in those two seconds.
+
+number: 131 billion
+  label: UPI payments in India, financial year 2023-24
+  say: In a single year, India made one hundred and thirty one billion payments this way.
+
+flow: @smartphone Your app -> @network NPCI -> @landmark Your bank -> @store Shop's bank
+  title: Four parties in every payment
+  say: Every payment passes through four parties.
+  - Your app :: Your app starts the request.
+  - NPCI :: NPCI, the national switch, routes it.
+  - Your bank :: Your bank takes the money out.
+  - Shop's bank :: And the shop's bank puts it in.
+
+zoom: NPCI
+  note: Turns a UPI ID like asha@bank into a real bank account, then routes the message to the right bank.
+  say: The switch is the clever part. It turns a simple UPI ID into a real bank account, so you never share account numbers.
+
+steps: Inside those two seconds
+  transition: pan
+  say: Step by step.
+  - Scan | The QR code carries the shop's UPI ID and the amount :: You scan. The code carries the shop's ID and the amount.
+  - PIN | Encrypted on your phone, checked only by your bank :: You enter your PIN. It is encrypted on your phone, and only your bank can check it.
+  - Debit | Your bank checks PIN and balance, then debits you :: Your bank checks the PIN and the balance, then debits you.
+  - Credit | The shop's bank credits the shop and confirms :: The shop's bank credits the shop, and both phones buzz.
+
+compare: What you see | What happens behind
+  transition: pan
+  say: What you see is instant. Behind it, the banks square up with each other later, in batches, several times a day.
+  - Paid in two seconds | Banks settle in batches
+  - One simple UPI ID | Real account numbers stay hidden
+  - Any app, any bank | One shared switch connects them
+
+chart: bar
+  transition: pan
+  title: UPI payments per year (billions)
+  say: And it keeps growing.
+  - 2019-20 | 12.5 :: Twelve billion in twenty nineteen.
+  - 2021-22 | 46 :: Forty six billion two years later.
+  - 2023-24 | 131 :: And a hundred and thirty one billion two years after that.
+
+list: Remember three things
+  transition: pan
+  say: Three things to remember.
+  - Your UPI ID stands in for your account number :: Your UPI ID stands in for your account number.
+  - Your PIN is checked only by your own bank :: Your PIN is checked only by your own bank.
+  - One switch connects every app to every bank :: And one switch connects every app to every bank.

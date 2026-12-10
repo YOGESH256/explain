@@ -16,6 +16,8 @@ import { checkAll } from '../core/verify.js'
 import { unseenElements } from '../core/sync.js'
 import { writeReport } from './report.js'
 import { totalDuration } from '../core/timeline.js'
+import { iconFor, stripIcon } from '../core/icons.js'
+import { iconDataUri } from '../core/icons-node.js'
 
 export const BUILD_STAGES = ['Layout', 'Narration', 'Slides', 'Web', 'Video']
 
@@ -73,7 +75,7 @@ async function buildStaged(file: string, cfg: Config, finalOut: string, r: Exclu
     if (re.violations.length) { p.fail(`verifier failed after sync (compiler bug): ${JSON.stringify(re.violations[0])}`); return 2 }
     const unseen = scenes.flatMap((s, i) => unseenElements(s).map((id) => `scene ${i + 1}: ${id}`))
     if (unseen.length) { p.fail(`elements never appear before the scene ends (compiler bug): ${unseen.slice(0, 5).join(', ')}`); return 2 }
-    p.done(`${scenes.filter((s) => s.audio).length} clips${cues ? `, ${cues} synced cues` : ''}, ${total(scenes).toFixed(1)}s total, re-verified ${re.frames} frames`)
+    p.done(`${scenes.filter((s) => s.audio).length} clips${cues ? `, ${cues} synced cues` : ''}, ${total(scenes).toFixed(1)}s of scenes, video length ${totalDuration(scenes).toFixed(1)}s, re-verified ${re.frames} frames`)
   }
   await writeCaptions(scenes, cfg.out)
   await writeFile(path.join(cfg.out, 'layout.json'), JSON.stringify(scenes, null, 1))
@@ -98,6 +100,7 @@ async function buildStaged(file: string, cfg: Config, finalOut: string, r: Exclu
     const rep = await renderVideo(scenes, silent, cfg.fps, log, { preview: cfg.preview })
     p.update(doc.meta.music && doc.meta.music !== 'none' ? `mixing narration, ${doc.meta.music} music bed and effects` : 'muxing audio')
     await muxAudio(scenes, silent, final, { music: doc.meta.music, sfx: doc.meta.sfx })
+    await rm(silent, { force: true }) // an intermediate; two video files in the output make people ask which one to use
     p.done(`${rep.frames} frames ${rep.width}x${rep.height} → ${path.join(finalOut, 'video.mp4')}`)
   }
   await publish(staging, finalOut)
@@ -121,13 +124,19 @@ export async function check(file: string, cfg: Config): Promise<number> {
   if ('error' in r) { console.error(r.error); return r.error.includes('verifier') ? 2 : 1 }
   const { doc, scenes, check, warnings } = r
   for (const w of warnings) console.error(`  ! scene ${w.scene}: ${w.message}`)
+  // A writer who cannot see the frame (an agent, or anyone using `check` alone) still learns which picture each label got.
+  const icons = doc.scenes.map((s) => {
+    const labels = doc.meta.icons === false ? [] : s.kind === 'flow' ? s.nodes : s.kind === 'grid' ? s.cards.map((c) => c.title) : []
+    return labels.map((l) => { const name = iconFor(l), ok = !!name && !!iconDataUri(name, '#000000'); return { label: stripIcon(l), name: ok ? name! : 'none', unknown: /^@/.test(l) && !ok ? name : undefined } })
+  })
+  icons.forEach((xs, i) => xs.forEach((x) => { if (x.unknown) console.error(`  ! scene ${i + 1}: unknown icon "@${x.unknown}" on "${x.label}"; any Lucide icon name works (lucide.dev/icons)`) }))
   const extra = [doc.meta.lang && `lang ${doc.meta.lang}`, doc.meta.voice && `voice ${doc.meta.voice}`, extractParams(r.source).length && `${extractParams(r.source).length} params`].filter(Boolean).join(', ')
-  console.log(`${file}: ok. ${scenes.length} scenes, ${total(scenes).toFixed(1)}s, ${doc.meta.aspect} ${doc.meta.theme}${extra ? ', ' + extra : ''}, ${check.frames} frames verified`)
+  console.log(`${file}: ok. ${scenes.length} scenes, ${totalDuration(scenes).toFixed(1)}s, ${doc.meta.aspect} ${doc.meta.style ?? doc.meta.theme}${extra ? ', ' + extra : ''}, ${check.frames} frames verified`)
   scenes.forEach((s, i) => {
     console.log(`  ${String(i + 1).padStart(2)}. ${s.kind.padEnd(9)} ${s.dur.toFixed(1)}s${s.say ? '  say: ' + s.say.slice(0, 60) + (s.say.length > 60 ? '…' : '') : ''}`)
+    if (icons[i]?.length) console.log(`      icons: ${icons[i].map((x) => `${x.label}=${x.name}`).join(', ')}`)
     if (s.transition) console.log(`      ↳ ${s.transition.kind} ${s.transition.duration}s (${s.transition.mode}${s.transition.shared.length ? ', shared: ' + s.transition.shared.map((x) => x.split(':')[1]).join(', ') : ''})`)
   })
-  void totalDuration
   return 0
 }
 
